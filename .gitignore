@@ -22,3 +22,15 @@ weights/
 *.npz
 *.npy
 .DS_Store
+chunks/
+*.zarr/
+*.safetensors
+*.pth.tar
+*.onnx
+*.tif
+*.tiff
+*.zip
+*.tgz
+*.tar
+*.tar.gz
+*.tar.zst

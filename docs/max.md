@@ -4,6 +4,18 @@
 
 **Takeaway.** Max processed the same CT tiles 25% faster at its usual batch size. Our rolling CPU code built a smaller graph more quickly. Keep the existing solver. A future speed experiment should test Max's BF16 inference with our graph pipeline and compare the resulting geometry. We measured the stages separately. We have no single end-to-end Max time.
 
+## Whole-scroll times for our pipeline
+
+| Complete PHerc1667 stage | Measured time | Source |
+|---|---:|---|
+| WSM, 45,123 active tiles | 90m 50s | Historical RTX 4090 worker |
+| Graph construction | 14m 07s | Historical rolling graph receipt |
+| Solve and ordered layout | 4m 01s | Standalone M5 replay of that graph |
+| Flattened CT render and export | 4m 21s | Colab replay |
+| Reader V5, 16,889 windows | 79m 07s | Colab T4 replay |
+
+These components add to **1h 53m for flat CT** and **3h 12m including Reader**. They ran separately. This sum excludes setup and handoffs, and a streaming run can overlap graph work with inference. The 10.71-second slab benchmark is a component of solving. Do not add it again. The historical 4090 worker also produced auxiliary fields. The standalone benchmark below only writes the fields needed for unrolling.
+
 ## WSM throughput and numerical fidelity
 
 One RTX 4090, same 128 dense windows from PHerc1667, same WSM v3 EMA. The long-lived Max process and our CUDA graph both ran one warm-up grid, followed by four timed grids of 32 tiles. The timed section reads a shared local box, runs inference and writes packed fields. It excludes CT downloads, loading weights, compilation, warm-up, quality checks and voting. A single dense region leaves uncertainty about throughput on sparse or deformed parts of the scroll.
@@ -18,6 +30,14 @@ One RTX 4090, same 128 dense windows from PHerc1667, same WSM v3 EMA. The long-l
 The numerical reference is a separate PyTorch forward pass on every tile, with FP32 weights, one tile at a time, autocast off and TF32 disabled. All variants had identical foreground masks. We evaluated 18,204,039 cells above 0.35 on the reference band. Each tile has arbitrary sign and additive phase, so we removed the median offset for each sign and selected the sign with fewer half-turn outliers. Band MAE averages absolute differences on foreground, scaled to 0–1. These measure **agreement with a model**, which cannot establish the true sheet identity or text. Outliers were concentrated on a few tiles. Tile-level values, all grid times and direct comparisons against our implementation are in [the GPU receipt](evidence/1667-gpu.json).
 
 Max's [production driver](https://github.com/SuperOptimizer/max/blob/c501e824482c30330e56ce6e73a1e04379f9f332/tools/bench/p3/whole9.py) uses a persistent WSM server and the default batch of one. Its [precision file](https://github.com/SuperOptimizer/max/blob/c501e824482c30330e56ce6e73a1e04379f9f332/data/wsm-dec8.set) selects 8-bit decoder sites. Batch four saved only 0.17 seconds over batch one here. BF16 kept most of the speed advantage with fewer large deviations.
+
+### Where might the GPU speedup come from?
+
+With the same WSM v3 checkpoint and crop, our path used 116.6 ms per tile, Max BF16 used 95.5 ms and Max dec8 used 93.0 ms. Most of the difference already appears in BF16. The timers include field packing, host transfers and disk writes. The BF16 runs also use different batch sizes and implementations, so we cannot assign 21.1 ms to a specific kernel.
+
+- Our [SM89 attention path](../vesuvius_unroll/wsm/kernels/wsm2.py) pads 48-channel heads to 64 and uses PyTorch FlashAttention. Max's [attention implementation](https://github.com/SuperOptimizer/nwc/blob/366fa71b2ed7b16364fec5b0987e9df5262d8145/src/attn_cu.c#L150) handles multiples of 16, including 48. Only a kernel trace could quantify any saving. Simply removing our padding does not bring in that implementation.
+- Our [host copy](../vesuvius_unroll/wsm/kernels/fused.py#L114) synchronizes the CUDA stream before returning a batch. [Max](https://github.com/SuperOptimizer/max/blob/c501e824482c30330e56ce6e73a1e04379f9f332/src/wsm.c#L483) launches the next batch before collecting the previous one. Both overlap CPU work with GPU work.
+- The [Max model](https://github.com/SuperOptimizer/max/blob/c501e824482c30330e56ce6e73a1e04379f9f332/src/wsmnet.h) executes through nwc, which also has its own [convolutions](https://github.com/SuperOptimizer/nwc/blob/366fa71b2ed7b16364fec5b0987e9df5262d8145/src/conv_cu.c). A matched microbenchmark should separate device compute, copies and packing before changing the current inference path.
 
 ## How much work would a whole 1667 pass do?
 

@@ -17,8 +17,11 @@ ink = ["torch>=2.5.1", "psutil>=5", "cupy-cuda12x>=13.3,<14"]
 [project.scripts]
 vesuvius-unroll = "vesuvius_unroll.cli:main"
 
+[tool.setuptools]
+license-files = ["LICENSE", "THIRD_PARTY.md"]
+
 [tool.setuptools.packages.find]
 include = ["vesuvius_unroll*"]
 
 [tool.setuptools.package-data]
-vesuvius_unroll = ["scans/*.gz", "scans/*.json", "geometry/*.cpp", "geometry/*.h", "geometry/bk/*", "wsm/kernels/*.cpp", "wsm/kernels/*.cu", "wsm/vendor/*LICENSE*", "ink/*.cpp", "ink/*.cu", "ink/*LICENSE*"]
+vesuvius_unroll = ["benchmark/*.c", "scans/*.gz", "scans/*.md", "scans/*LICENSE", "scans/*.json", "geometry/*.cpp", "geometry/*.h", "geometry/bk/*", "wsm/kernels/*.cpp", "wsm/kernels/*.cu", "wsm/vendor/*LICENSE*", "wsm/vendor/THIRD_PARTY_NOTICES.md", "wsm/vendor/LICENSES/*", "ink/*.cpp", "ink/*.cu", "ink/*LICENSE*"]
