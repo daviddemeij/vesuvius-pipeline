@@ -1,6 +1,7 @@
 D, N = 21, 384
 import torch
-import torch.nn.functional as F
+
+
 def normalize(x):
     # q[::23] percentiles, median and MAD agree with infer.normalise on uint8 slabs.
     n = x.shape[0]
@@ -33,5 +34,3 @@ def normalize(x):
     lut[:, 0] = torch.where(masked, 0.0, lut[:, 0])
     out = lut.gather(1, x.reshape(n, -1).long()).view(n, 1, D, N, N)
     return out
-
-

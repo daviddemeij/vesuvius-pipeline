@@ -1,0 +1,173 @@
+import contextlib
+import hashlib
+import json
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import numpy as np
+
+from vesuvius_unroll import ct, models, plan
+from vesuvius_unroll.fingerprints import packet
+from vesuvius_unroll.ink.runner import compress
+from vesuvius_unroll.io import atomic, sha
+from vesuvius_unroll.wsm.predict import Spec, resume, write
+
+
+class Workspace(unittest.TestCase):
+    def setUp(self):
+        tmp = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(contextlib.chdir(tmp))
+
+    def test_plan(self):
+        data = plan.prepare()
+        self.assertEqual(len(data), 299136)
+        self.assertEqual(
+            sha("plan/tiles.npy"),
+            "d7834677999a36551f0a373e6b25377626014a7fcbc01c3629aa7ea49df9d391",
+        )
+        self.assertEqual(plan.proof()[0], 0)
+        Path("plan/curve.json").write_text("{}")
+        with self.assertRaises(ValueError):
+            plan.prepare()
+
+    def test_sparse_cache_and_empty(self):
+        seen = []
+
+        def get(k, h, w):
+            seen.append(k)
+            return np.full((w, w, w), 3, dtype="u1")
+
+        specs = [Spec(i, (0, 0, x), (2, 2, 2)) for i, x in enumerate((0, 1, 2))]
+        out = list(ct.read_tiles(specs, {"0/0/0": "ok"}, side=2, chunk=2, get=get))
+        self.assertEqual(seen, ["0/0/0"])
+        self.assertEqual(
+            [x.sum() if x is not None else -1 for _, x in out], [24, 12, -1]
+        )
+        spans, batch = next(ct.groups(out))
+        self.assertEqual([x for _, x in spans], [True, True, False])
+        self.assertEqual(batch.shape, (2, 2, 2, 2))
+
+    def test_read_local_validated(self):
+        data = bytes(range(8))
+        Path("c").write_bytes(data)
+        with patch.dict(os.environ, VESUVIUS_CT=str(Path.cwd())):
+            a = ct.fetch("c", hashlib.md5(data, usedforsecurity=False).hexdigest(), 2)
+            self.assertEqual(a[1, 1, 1], 7)
+            with self.assertRaises(ValueError):
+                ct.fetch("c", "no", 2)
+
+    def test_phase_and_resume(self):
+        from vesuvius_unroll.geometry.model import read
+
+        p = Path("capture/tiles")
+        p.mkdir(parents=True)
+        a = np.indices((96,) * 3, dtype="f4")[0] / 9
+        _, digest = write(0, a, np.full(a.shape, 190, "u1"), np.ones(a.shape, bool))
+        f = p / "t0000000.bin"
+        field, stats = read(f.read_bytes(), (0.0, 2.0))
+        self.assertEqual(field.shape, (96, 96, 96, 2))
+        self.assertTrue(np.isfinite(stats).all())
+        identity = {"weights": "one"}
+        atomic(
+            "capture/receipts/0000000.json",
+            dict(
+                identity=identity, start=0, end=1, previous=None, active=[[0, digest]]
+            ),
+        )
+        rows = np.zeros((1, 9), "i4")
+        self.assertEqual(resume(identity, rows)[:2], (1, [0]))
+        with self.assertRaises(ValueError):
+            resume({}, rows)
+        f.write_bytes(b"changed")
+        with self.assertRaises(ValueError):
+            resume(identity, rows)
+        f.unlink()
+        with self.assertRaises(FileNotFoundError):
+            resume(identity, rows)
+        atomic("bands/progress.json", {"next": 96})
+        self.assertEqual(resume(identity, rows)[:2], (1, [0]))
+
+    def test_reader_validity(self):
+        Path("reader").mkdir()
+        v = np.zeros((6, 6, 3), "f4")
+        v[:3, :3] = [0.5, 160.0, 2.0]
+        rec = compress(0, 0, v)
+        path = Path("reader/band-00-00.npz")
+        self.assertEqual(rec["sha256"], sha(path))
+        self.assertEqual(rec["valid"], 9)
+        with np.load(path) as a:
+            self.assertEqual(a["linear"][2, 2], 0.25)
+            self.assertEqual(a["linear"][5, 5], -1)
+            self.assertEqual(a["ct3"][0, 0], 80)
+
+    def test_geometry_score(self):
+        from vesuvius_unroll.benchmark.compare import (
+            Coverage,
+            exhaustive,
+            uninterrupted,
+        )
+
+        p = np.zeros((2, 50, 3), "f4")
+        p[..., 1:] = np.indices((2, 50)).transpose(1, 2, 0) * 8
+        m = np.ones(p.shape[:2], bool)
+        score = Coverage()
+        for x in (0, 25):
+            score.add(p[:, x : x + 25], m[:, x : x + 25], 1)
+        self.assertEqual(score.area, 49 * 64)
+        self.assertEqual(uninterrupted(p, m)["along"]["regular"], 4)
+        p[0, -1] = p[0, 0]
+        self.assertEqual(exhaustive(p, m)["distances"]["6"]["n"], 2)
+
+    def test_npz_equivalence(self):
+        a, b = np.arange(4), np.zeros(1, "f4")
+        np.savez("x.npz", a=a, b=b)
+        np.savez_compressed("y.npz", b=b, a=a)
+        self.assertEqual(packet("x.npz"), packet("y.npz"))
+        np.savez("y.npz", a=a.astype("u4"), b=b)
+        self.assertNotEqual(packet("x.npz"), packet("y.npz"))
+
+    def test_weights_do_not_overwrite(self):
+        Path("wrong.pt").write_bytes(b"changed")
+        with self.assertRaises(ValueError):
+            models.install("wrong.pt", models.INK, models.READER)
+        self.assertEqual(Path("wrong.pt").read_bytes(), b"changed")
+
+    def test_batch_boundaries(self):
+        from vesuvius_unroll.ink.runner import precision
+
+        self.assertEqual(precision(2), (4, "autocast-fp16"))
+        self.assertEqual(precision(3), (2, "native-fp16"))
+        self.assertEqual(precision(21), (2, "native-fp16"))
+        self.assertEqual(precision(22), (6, "native-fp16"))
+        self.assertEqual(precision(0, 5), (5, "native-fp16"))
+
+    def test_verified_packet(self):
+        from numcodecs import blosc
+
+        from vesuvius_unroll.compact import unpack
+
+        raw = np.array([0, 0, 0, 0], "<i8").tobytes()
+        buf = blosc.compress(raw, typesize=16, clevel=3, shuffle=1, cname=b"zstd")
+
+        def envelope(name, digest):
+            return json.dumps({name: [len(buf), digest]}).encode() + b"\n" + buf
+
+        name = "bands/b00000.bin"
+        digest = hashlib.sha256(raw).hexdigest()
+        with self.assertRaises(ValueError):
+            unpack(envelope("../bad", digest), 0, 16, False)
+        with self.assertRaises(ValueError):
+            unpack(envelope(name, "bad"), 0, 16, False)
+        unpack(envelope(name, digest), 0, 16, False)
+        self.assertEqual(Path(name).read_bytes(), raw)
+
+    def test_reject_partial_archive(self):
+        from vesuvius_unroll.verify import verify
+
+        atomic("capture/complete.json", {"tiles": 1, "active": 1})
+        with self.assertRaises(ValueError):
+            verify("predict")
+        self.assertFalse(Path("logs/verify-predict.json").exists())

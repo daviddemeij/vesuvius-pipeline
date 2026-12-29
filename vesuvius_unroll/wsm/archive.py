@@ -1,15 +1,19 @@
 """Villa AP97 data encoded with the production Blosc settings."""
-from pathlib import Path
-import struct
+
 import os
+import struct
+from pathlib import Path
+
 import numpy as np
 from numcodecs import Blosc
 
-_SPILL_CODEC = {"cname":"zstd", "clevel":1, "shuffle":1}
+_SPILL_CODEC = {"cname": "zstd", "clevel": 1, "shuffle": 1}
 _PHASE_TILE_MAGIC = b"AP97"
+
 
 def compress_bytes(a, codec, itemsize=1):
     return Blosc(**codec).encode(np.ascontiguousarray(a))
+
 
 def _save_phase_tile(
     path: Path,
@@ -29,7 +33,18 @@ def _save_phase_tile(
     c_p = compress_bytes(q16, _SPILL_CODEC, itemsize=2)
     c_b = compress_bytes(bu8, _SPILL_CODEC, itemsize=1)
     c_f = compress_bytes(fu8, _SPILL_CODEC, itemsize=1)
-    hdr = struct.pack("<4sIIIffQQQ", _PHASE_TILE_MAGIC, d, h, w, p_mean, inv_scale, len(c_p), len(c_b), len(c_f))
+    hdr = struct.pack(
+        "<4sIIIffQQQ",
+        _PHASE_TILE_MAGIC,
+        d,
+        h,
+        w,
+        p_mean,
+        inv_scale,
+        len(c_p),
+        len(c_b),
+        len(c_f),
+    )
     tmp = path.with_suffix(".tmp")
     with open(tmp, "wb") as f:
         f.write(hdr)
@@ -37,5 +52,3 @@ def _save_phase_tile(
         f.write(c_b)
         f.write(c_f)
     os.replace(tmp, path)
-
-

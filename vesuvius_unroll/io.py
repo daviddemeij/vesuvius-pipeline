@@ -1,21 +1,75 @@
 """Small and durable checkpoints for stage boundaries."""
+
+import hashlib
+import json
+import os
+import tempfile
 from pathlib import Path
-import tempfile, hashlib, json, os
+
 
 def sha(path):
-    with open(path,'rb') as f:
-        return hashlib.file_digest(f, 'sha256').hexdigest()
+    with open(path, "rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
 
 def encode(data):
-    return json.dumps(data,sort_keys=True,separators=(',',':'),allow_nan=False).encode()+b'\n'
+    return (
+        json.dumps(
+            data, sort_keys=True, separators=(",", ":"), allow_nan=False
+        ).encode()
+        + b"\n"
+    )
+
 
 def atomic(path, data):
-    p=Path(path)
-    p.parent.mkdir(parents=True,exist_ok=True)
-    with tempfile.NamedTemporaryFile(dir=p.parent,delete=False) as out:
+    p = Path(path)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=p.parent, delete=False) as out:
         out.write(encode(data))
-    os.replace(out.name,p)
+    os.replace(out.name, p)
+
 
 def require(ok, message):
     if not ok:
         raise ValueError(message)
+
+
+def bind_layout():
+    """Tie an existing CT/Reader workspace to its exact map and corrections."""
+    folder = Path("layout")
+    spec = json.loads((folder / "layout.json").read_bytes())
+    require(
+        spec["shape"] == [1804, 101329] and spec["pitch_cells"] == 4.0,
+        "Unexpected release grid",
+    )
+    require(
+        spec["chunks"] == [f"map-{x:06d}.npz" for x in range(0, 101329, 2048)],
+        "Incomplete geometry",
+    )
+    inputs = {
+        str(Path(part) / name): sha(folder / part / name)
+        for name in spec["chunks"]
+        for part in ("", "attachments", "strain")
+    }
+    inputs["layout.json"] = sha(folder / "layout.json")
+    recovery = json.loads((folder / "attachments/receipt.json").read_bytes())
+    warp = json.loads((folder / "strain/receipt.json").read_bytes())
+    require(
+        warp["unroll"] == recovery["geometry"] == inputs["layout.json"]
+        and warp["mask"] == sha(folder / "attachments/receipt.json"),
+        "Unrelated geometry corrections",
+    )
+    for sub, receipt in (("attachments", recovery), ("strain", warp)):
+        for name in spec["chunks"]:
+            require(
+                receipt["files"][name] == inputs[sub + "/" + name],
+                f"Stale {sub}/{name}",
+            )
+    path = folder / "inputs.json"
+    if path.exists():
+        require(
+            json.loads(path.read_bytes()) == inputs,
+            "Layout changed. Use a fresh workspace.",
+        )
+    else:
+        atomic(path, inputs)

@@ -1,4 +1,4 @@
-"""Fixed-shape CUDA replay for WSM v3, batch four, no tifxyz, half-resolution Q."""
+"""Fixed-shape CUDA replay for WSM v3, batch four, phase, band and foreground only."""
 
 from unittest.mock import patch
 

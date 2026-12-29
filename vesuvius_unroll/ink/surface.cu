@@ -1,4 +1,4 @@
-// Compiled after the voxel and sample3 helpers from fullroll/sample.cu.
+// Compiled after the voxel and sample3 helpers from sample.cu.
 // The 50x50 source patch contains the required halo for both models.
 struct Cell {unsigned short pos[3]; signed char n[3],move[2]; unsigned char g;};
 static_assert(sizeof(Cell)==12,"Packed map must be twelve bytes per vertex");

@@ -1,12 +1,13 @@
 """One GET per present Zarr chunk. Keep its verified bytes until the last tile."""
 
+import hashlib
+import os
+import threading
+import time
 from collections import Counter, deque
 from concurrent.futures import ThreadPoolExecutor
-import hashlib
 from itertools import product
-import threading,os
 from pathlib import Path
-import time
 
 import numpy as np
 import requests
@@ -20,11 +21,14 @@ SESSION = threading.local()
 
 def fetch(key, expected, chunk, url=URL):
     if os.environ.get("VESUVIUS_CT"):
-        path=Path(os.environ["VESUVIUS_CT"])/key
-        raw=path.read_bytes()
-        if len(raw)!=chunk**3 or hashlib.md5(raw,usedforsecurity=False).hexdigest()!=expected:
+        path = Path(os.environ["VESUVIUS_CT"]) / key
+        raw = path.read_bytes()
+        if (
+            len(raw) != chunk**3
+            or hashlib.md5(raw, usedforsecurity=False).hexdigest() != expected
+        ):
             raise ValueError(f"CT mismatch: {path}")
-        return np.frombuffer(raw,dtype=np.uint8).reshape((chunk,)*3)
+        return np.frombuffer(raw, dtype=np.uint8).reshape((chunk,) * 3)
     if not hasattr(SESSION, "http"):
         SESSION.http = requests.Session()
     for attempt in range(12):

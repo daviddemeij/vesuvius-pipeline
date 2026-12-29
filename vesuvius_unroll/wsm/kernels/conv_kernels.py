@@ -1,7 +1,7 @@
 """Convolution output epilogues for the pinned Villa decoder on CUDA.
 
 The grouped normalization and upsample launch parameters follow Villa 4aedfb25
-(see ../wsm_fast/VILLA-LICENSE). Preserve its reduction trees and affine math.
+(see ../vendor/VILLA-LICENSE). Preserve its reduction trees and affine math.
 """
 
 import torch
