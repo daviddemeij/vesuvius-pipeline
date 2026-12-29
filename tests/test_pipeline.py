@@ -33,6 +33,77 @@ class Workspace(unittest.TestCase):
         with self.assertRaises(ValueError):
             plan.prepare()
 
+    def test_1667(self):
+        with patch.dict(os.environ, VESUVIUS_SCROLL="PHerc1667"):
+            rows = plan.prepare()
+            self.assertEqual(len(rows), 53214)
+            self.assertEqual(
+                sha("plan/tiles.npy"),
+                "bfcb49c77d2e2a479d2a607d814b85466b110ca5e55325da80471863808a1c9a",
+            )
+            self.assertEqual(plan.proof(plan.current())[0], 0)
+            self.assertEqual(len(plan.input_keys(Path("plan"))), 17902)
+            self.assertIn(
+                "PHerc1667/volumes/20251217075048", ct.source_url(plan.current())
+            )
+            self.assertTrue(ct.source_url(plan.current()).endswith("/2/"))
+            self.assertEqual(plan.run_id(), "four-grid-1667")
+            with self.assertRaises((ValueError, FileNotFoundError)):
+                plan.layout_shape()
+        with patch.dict(os.environ, VESUVIUS_SCROLL="PHerc0846B"):
+            with self.assertRaises(ValueError):
+                plan.prepare()
+
+    def test_end_vertices(self):
+        from vesuvius_unroll.geometry.contact import outside_scan
+
+        # The last in-bounds quarter voxel, first out-of-bounds, absent sentinel.
+        p = np.array(
+            [
+                [
+                    [4 * 9269 - 3, 0, 1],
+                    [4 * 9269 - 2, 0, 1],
+                    [1, 1, 4 * 3808 - 2],
+                    [65535] * 3,
+                ]
+            ],
+            "u2",
+        )
+        np.testing.assert_array_equal(
+            outside_scan(p, np.array([[3, 2, 1, 0]]), plan.A.volume),
+            [[False, True, True, False]],
+        )
+
+    def test_chunk_cache(self):
+        b = bytes(range(8))
+        md5 = hashlib.md5(b, usedforsecurity=False).hexdigest()
+        with (
+            patch.dict(os.environ, VESUVIUS_CACHE="cache", VESUVIUS_CT=""),
+            patch.object(ct.SESSION, "http", create=True) as mock,
+        ):
+            mock.get.return_value.content = b
+            for _ in range(2):
+                self.assertEqual(ct.fetch("3/4/5", md5, 2)[1, 1, 1], 7)
+            mock.get.assert_called_once()
+            Path("cache/3/4/5").write_bytes(b[::-1])
+            with self.assertRaises(ValueError):
+                ct.fetch("3/4/5", md5, 2)
+
+    def test_verified_band(self):
+        from vesuvius_unroll.benchmark.audit1667 import linear
+
+        root = Path("reader")
+        root.mkdir()
+        a = np.zeros((3, 6, 3), dtype="f4")
+        a[1, 1] = [0.25, 85, 1]
+        rec = compress(0, 0, a)
+        p = root / "band-00-00.npz"
+        self.assertEqual(linear(p, (3, 6), rec), (1, 0.25))
+        with self.assertRaises(ValueError):
+            linear(p, (6, 3), rec)
+        with self.assertRaises(ValueError):
+            linear(p, (3, 6), dict(rec, valid=2))
+
     def test_sparse_cache_and_empty(self):
         seen = []
 

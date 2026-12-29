@@ -67,11 +67,11 @@ def test(p, observed, contested):
         # Keep the original search radius across chunk boundaries.
         out = np.zeros_like(contested)
         for i in range(0, w, 2048):
-            l = max(0, i - 5)
+            left = max(0, i - 5)
             r = min(w, i + 2048)
-            k = slice(l, min(w, r + 5))
+            k = slice(left, min(w, r + 5))
             out[:, i:r] = test(p[:, k], observed[:, k], contested[:, k])[
-                :, i - l : r - l
+                :, i - left : r - left
             ]
         return out
     # Require geometric evidence along two distinct axes. Calculate all
@@ -224,6 +224,14 @@ def adjust(p, n, seen, force, limit=1.5):
     return out, int((delta != 0).any(1).sum())
 
 
+def outside_scan(xyz, grade, volume):
+    """The encoded ZYX center is xyz / 4 + 0.5 in the selected scan level."""
+    outside = np.zeros(grade.shape, dtype=bool)
+    for k, n in enumerate(volume):
+        outside |= xyz[..., k] >= 4 * n - 2
+    return (grade > 0) & outside
+
+
 def ordered(dest=Path("ordered")):
     base = Path("relaxed")
     primary, outer = 1.35, 2.0
@@ -292,7 +300,7 @@ def ordered(dest=Path("ordered")):
         suspect=int(flags.sum()),
         basis=sha(base / "basis.npy"),
     )
-    atomic(dest / "contact.json", report)
+    excluded = 0
     shutil.copyfile(base / "profile.npz", dest / "profile.npz")
     img["conflict"] |= flags
     img["pad"] |= flags
@@ -301,6 +309,13 @@ def ordered(dest=Path("ordered")):
         cols = slice(j * 2048, (j + 1) * 2048)
         c = img[:, cols]
         xyz = np.clip(np.rint(c["pos"] * 8), 0, 65534).astype("<u2")
+        # Ordering and interpolation can push a few end vertices past the scan.
+        # Remove them once, before fitting the warp, texturing or sampling ink.
+        outside = outside_scan(xyz, c["grade"], volume)
+        excluded += int(outside.sum())
+        c[outside] = np.zeros(1, layout.PIX)[0]
+        for field in (edge, flags, delta, chosen):
+            field[:, cols][outside] = 0
         xyz[c["grade"] == 0] = 65535
         np.savez_compressed(
             dest / name,
@@ -317,6 +332,10 @@ def ordered(dest=Path("ordered")):
             displacement=delta[:, cols],
             resolved=chosen[:, cols],
         )
+    report.update(
+        outside_scan=excluded, suspect=int(flags.sum()), extended=int(edge.sum())
+    )
+    atomic(dest / "contact.json", report)
     spec.update(
         volume_zyx=list(volume),
         voxel_um=voxel_um,

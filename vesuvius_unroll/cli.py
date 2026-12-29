@@ -203,9 +203,14 @@ def execute(args):
 
         run(args.reader, args.batch)
     if cmd == "verify":
-        from .verify import verify
+        if plan.current() == plan.A:
+            from .benchmark.audit1667 import audit
 
-        verify(args.stage, args.ink)
+            audit(args.ink)
+        else:
+            from .verify import verify
+
+            verify(args.stage, args.ink)
 
 
 def main():
@@ -278,8 +283,10 @@ def main():
     args.work = args.work or Path("runs") / args.scroll
     os.environ["VESUVIUS_SCROLL"] = args.scroll
     if args.scroll == "PHerc1667":
-        if args.command in ("restore", "verify"):
-            parser.error("846B release only. Use benchmark.compare for PHerc1667.")
+        if args.command == "restore" or args.stage:
+            parser.error(
+                "restore and stage-specific release verification are for 846B only."
+            )
         args.batch = args.batch or 6
     if args.cache:
         if args.ct:
