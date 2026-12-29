@@ -38,10 +38,15 @@ The target is the public [846b-20261229 release](https://github.com/daviddemeij/
 | Public CT, one very sparse WSM tile | CPU low-memory forward pass | 160 s, 132 foreground cells match. Mean absolute phase difference 0.1543 and band difference 0.856 on those cells against stored GPU output. Insufficient for a parity claim. |
 | 1,183 original AP97 fields | Rolling graph builder through depth 320 | 20 of 20 planes byte-identical. Only the final two planes in this short prefix contain nodes. |
 | Full compact graph | Verified 436 planes | 20,265,585 patches, 81,251,709 links and 286,296,807 samples. |
+| Full graph, no saved solves | Recomputed 23 slabs with up to four workers | 21m 42s elapsed. All graph IDs, turn arrays and connected-component arrays agree exactly. |
 | Full graph and historical slab solutions | Recomputed alignment, tangent proposals, dynamic local cuts and grades | 232.8 s. All seven solver checkpoints identical. Normalized weighted residual 0.0280647541. |
+| Full graph and the 23 new slab solutions | Repeated alignment and global refinement in a fresh installation from GitHub | 169.3 s. All seven checkpoints identical again. |
 | Verified turn solution | New native layout, conflict recovery and strain fit | 567.9 s. Correct 1,804 × 101,329 dimensions. Three strict layout hashes differ. |
 | Original native layout | Regenerated recovery, strain, Reader plan and surface exports | All 50 recovery maps and all 50 strain maps agree. All 300 arrays in the native ZIP and 100 corrected TIFF arrays match the public release exactly. Re-export including stored CT took 132.3 s. |
+| Public CT and a 128 × 64 native patch | Resampled the five-depth overview from 71 chunks | All 8,192 pixels and peak values exactly match with the release geometry. On the Mac layout 640 intensities differ, with mean absolute error 0.148 on the 0–255 scale across all pixels. |
 | Original geometry and raw CT | Regenerated a Reader V5 control window from 35 chunks | All 3,096,576 voxels and normalized inputs match. CPU linear probability MAE 0.00005755, maximum 0.00037554. |
+
+Across 23 accepted slabs the dynamic solver recorded 3,865 s of summed worker time. The historical jobs recorded 28,591 s on different hardware. These are aggregate worker times. The wall time includes staggered worker starts, and the historical comparison cannot isolate the effect of the solver change.
 
 The full Reader plan contains 91,592 windows in 51 bands. The prior GPU run covered 4,988,803,345 supported pixels. This check did not rerun full Reader inference. It also did not rerun full WSM or download a new full CT overview. No claim is made for end-to-end CUDA throughput.
 
