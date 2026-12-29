@@ -3,6 +3,7 @@
 import json
 import os
 import shutil
+import subprocess
 import time
 from collections import deque, namedtuple
 from concurrent.futures import ThreadPoolExecutor
@@ -75,7 +76,11 @@ def predictor(weights, backend, device, first):
 
     @torch.no_grad()
     def capture(name):
-        if name == "sm89":
+        if name in ("sm89", "sm80"):
+            require(
+                name == "sm%d%d" % torch.cuda.get_device_capability(),
+                "GPU backend mismatch",
+            )
             from .kernels.wsm2 import capture as fast
 
             graph = fast(net, atlas, first)
@@ -94,8 +99,8 @@ def predictor(weights, backend, device, first):
         [backend]
         if backend != "auto"
         else (
-            ["sm89", "graph"]
-            if torch.cuda.get_device_capability() == (8, 9)
+            ["sm%d%d" % torch.cuda.get_device_capability(), "graph"]
+            if torch.cuda.get_device_capability() in ((8, 0), (8, 9))
             and str(torch.__version__) == "2.5.1+cu124"
             else ["graph"]
         )
@@ -109,7 +114,13 @@ def predictor(weights, backend, device, first):
                 calibration_tiles=len(first),
             )
             return lambda x: graph(x) if len(x) == 4 else eager(x), info
-        except (ValueError, RuntimeError, ImportError) as err:
+        except (
+            ValueError,
+            RuntimeError,
+            ImportError,
+            OSError,
+            subprocess.CalledProcessError,
+        ) as err:
             if backend != "auto":
                 raise
             print(f"Skipping {name}: {err}", flush=True)
@@ -268,12 +279,15 @@ def run(weights, backend="auto", device="cuda", limit=None, workers=24, rolling=
                 )
     require(cursor == end, "Incomplete capture")
     if end == len(rows):
-        require(len(active) == 262343, "Different nonempty CT count")
+        require(
+            len(active) == (45123 if plan.current() == plan.A else 262343),
+            "Different nonempty CT count",
+        )
     atomic(ROOT / "verified/manifest.json", dict(active_ids=active))
     atomic(
         ROOT / "complete.json",
         dict(
-            run="four-grid-846b",
+            run=plan.run_id(),
             identity=identity,
             receipt=previous,
             tiles=end,

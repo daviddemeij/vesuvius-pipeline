@@ -11,7 +11,7 @@ from pathlib import Path
 import numpy as np
 
 from .. import plan as plan4
-from ..ct import URL, fetch
+from ..ct import source_url, fetch
 from ..io import atomic
 
 PLAN = Path("plan")
@@ -24,7 +24,7 @@ def source():
     meta = json.loads((PLAN / "plan.json").read_text())
     spec = plan4.SCANS[meta["kind"]]
     plan4.input_keys(PLAN, spec)
-    url = URL
+    url = source_url(spec)
     keys = json.loads((PLAN / "ct.json").read_text())
     return spec, url, keys
 

@@ -12,6 +12,8 @@ from pathlib import Path
 import numpy as np
 import requests
 
+from . import plan
+
 URL = (
     "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/"
     "PHerc0846B/volumes/20250804142305-9.362um-1.2m-113keV-masked.zarr/0/"
@@ -19,9 +21,21 @@ URL = (
 SESSION = threading.local()
 
 
-def fetch(key, expected, chunk, url=URL):
-    if os.environ.get("VESUVIUS_CT"):
-        path = Path(os.environ["VESUVIUS_CT"]) / key
+def source_url(scan):
+    if scan == plan.A:
+        return (
+            "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/"
+            "PHerc1667/volumes/20251217075048-2.399um-0.2m-78keV-masked.zarr/2/"
+        )
+    return URL
+
+
+def fetch(key, expected, chunk, url=None):
+    url = url or source_url(plan.current())
+    local = os.environ.get("VESUVIUS_CT")
+    cache = os.environ.get("VESUVIUS_CACHE")
+    path = Path(local or cache or ".") / key
+    if local or (cache and path.exists()):
         raw = path.read_bytes()
         if (
             len(raw) != chunk**3
@@ -41,6 +55,13 @@ def fetch(key, expected, chunk, url=URL):
                 or hashlib.md5(raw, usedforsecurity=False).hexdigest() != expected
             ):
                 raise ValueError(f"Incorrect CT chunk {key}")
+            if cache:
+                import tempfile
+
+                path.parent.mkdir(parents=True, exist_ok=True)
+                with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as out:
+                    out.write(raw)
+                os.replace(out.name, path)
             return np.frombuffer(raw, dtype=np.uint8).reshape((chunk,) * 3)
         except (requests.RequestException, ValueError):
             if attempt == 11:

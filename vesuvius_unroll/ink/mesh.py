@@ -8,7 +8,9 @@ from pathlib import Path
 
 import numpy as np
 
-H, W = 1804, 101329
+from ..plan import layout_shape
+
+H, W = layout_shape()
 T = 36
 NY, NX = (H + 41) // T, (W + 41) // T
 
@@ -26,7 +28,7 @@ def digest(path):
 
 def read_grid(root, pins):
     if json.loads((root / "layout.json").read_bytes())["shape"] != [H, W]:
-        raise ValueError("Unexpected 846B map shape")
+        raise ValueError("Unexpected map shape")
     grid = np.zeros((max(H + 48, NY * T + 14), max(W + 48, NX * T + 14)), PACK)
     for x in range(0, W, 2048):
         name = f"map-{x:06d}.npz"

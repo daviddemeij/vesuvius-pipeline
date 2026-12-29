@@ -36,14 +36,17 @@ def require(ok, message):
 
 def bind_layout():
     """Tie an existing CT/Reader workspace to its exact map and corrections."""
+    from .plan import layout_shape
+
     folder = Path("layout")
+    h, w = layout_shape()
     spec = json.loads((folder / "layout.json").read_bytes())
     require(
-        spec["shape"] == [1804, 101329] and spec["pitch_cells"] == 4.0,
+        spec["shape"] == [h, w] and spec["pitch_cells"] == 4.0,
         "Unexpected release grid",
     )
     require(
-        spec["chunks"] == [f"map-{x:06d}.npz" for x in range(0, 101329, 2048)],
+        spec["chunks"] == [f"map-{x:06d}.npz" for x in range(0, w, 2048)],
         "Incomplete geometry",
     )
     inputs = {

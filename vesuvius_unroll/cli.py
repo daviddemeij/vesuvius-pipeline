@@ -10,6 +10,7 @@ import sys
 import time
 from pathlib import Path
 
+from . import plan
 from .io import atomic, require, sha
 from .verify import STAGES
 
@@ -84,7 +85,7 @@ def graph(args, predict=False):
     if predict and Path("capture/complete.json").exists():
         rec = json.loads(Path("capture/complete.json").read_bytes())
         require(
-            rec.get("tiles") == len(rows) and rec.get("run") == "four-grid-846b",
+            rec.get("tiles") == len(rows) and rec.get("run") == plan.run_id(),
             "Start a fresh workspace for a different capture",
         )
     # Compile shared C++ libraries once before launching slab workers.
@@ -165,15 +166,20 @@ def execute(args):
         from .geometry import attach, layout, strain
 
         if not Path("layout/layout.json").exists():
-            layout.run(
-                screen=0.000055,
-                intrinsic=False,
-                iterations=300,
-                cycles=8,
-                stiffness=0.003,
-                axial=True,
-                conflict_cells=8.0,
-            )
+            if plan.current() == plan.A:
+                from .geometry.contact import ordered
+
+                ordered(Path("layout"))
+            else:
+                layout.run(
+                    screen=0.000055,
+                    intrinsic=False,
+                    iterations=300,
+                    cycles=8,
+                    stiffness=0.003,
+                    axial=True,
+                    conflict_cells=8.0,
+                )
         if not Path("layout/attachments/receipt.json").exists():
             attach.run(".")
         if not Path("layout/strain/receipt.json").exists():
@@ -223,8 +229,8 @@ def main():
             "verify",
         ],
     )
-    parser.add_argument("--scroll", default="PHerc0846B", choices=["PHerc0846B"])
-    parser.add_argument("--work", type=Path, default=Path("runs/PHerc0846B"))
+    parser.add_argument("--scroll", default="PHerc0846B", choices=list(plan.SCROLLS))
+    parser.add_argument("--work", type=Path)
     parser.add_argument(
         "--compact",
         type=Path,
@@ -238,13 +244,13 @@ def main():
     parser.add_argument(
         "--ct",
         type=Path,
-        help="Local directory of raw Zarr L0 chunks. Default: verified public S3 stream",
+        help="Local directory of raw Zarr chunks at the selected level. Default: verified public S3 stream",
     )
     parser.add_argument("--wsm", type=Path, default=Path("models/wsm_v3.pt"))
     parser.add_argument("--reader", type=Path, default=Path("models/reader-v5.pt"))
     parser.add_argument("--device", choices=["cuda", "cpu"], default="cuda")
     parser.add_argument(
-        "--backend", choices=["auto", "eager", "graph", "sm89"], default="auto"
+        "--backend", choices=["auto", "eager", "graph", "sm89", "sm80"], default="auto"
     )
     parser.add_argument(
         "--limit", type=int, help="Only for predict. Limit scheduled tiles for a pilot."
@@ -263,7 +269,22 @@ def main():
         choices=STAGES,
         help="Verify only this boundary, without asserting earlier stages ran.",
     )
+    parser.add_argument(
+        "--cache",
+        type=Path,
+        help="Cache verified CT chunks on disk for reuse across stages",
+    )
     args = parser.parse_args()
+    args.work = args.work or Path("runs") / args.scroll
+    os.environ["VESUVIUS_SCROLL"] = args.scroll
+    if args.scroll == "PHerc1667":
+        if args.command in ("restore", "verify"):
+            parser.error("846B release only. Use benchmark.compare for PHerc1667.")
+        args.batch = args.batch or 6
+    if args.cache:
+        if args.ct:
+            parser.error("Choose either --cache or --ct")
+        os.environ["VESUVIUS_CACHE"] = str(args.cache.resolve() / args.scroll)
     if args.limit is not None and args.command != "predict":
         parser.error("--limit only applies to predict")
     if args.stage and args.command != "verify":

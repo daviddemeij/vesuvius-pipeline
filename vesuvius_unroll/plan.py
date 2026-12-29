@@ -1,7 +1,8 @@
-"""Interleaved four-pass WSM plan for 0846B L0. All positions use scan ZYX."""
+"""Interleaved four-pass WSM plan for pinned scans. All positions use scan ZYX."""
 
 import gzip
 import json
+import os
 from dataclasses import dataclass
 from itertools import product
 from pathlib import Path
@@ -35,7 +36,41 @@ class Scan:
 
 
 B = Scan(VERSION, VOLUME, SIZE, CT_SHA, CURVE_SHA, 9.362, 0)
-SCANS = {B.version: B}
+A = Scan(
+    "1667-four-grid-v1",
+    (9269, 3808, 3808),
+    (13267, 13217, 13408, 13322),
+    "0cda3cc433e84fd1ac11ef93fcd6b8eaae2f4488671346d87f9443da1d74dedc",
+    "8bdc05fb74b3950964a96324e55bd45e7feaa79d851a85d7b91e379eacade9d1",
+    9.596,
+    2,
+)
+SCANS = {B.version: B, A.version: A}
+SCROLLS = {"PHerc0846B": B, "PHerc1667": A}
+
+
+def scroll():
+    return os.environ.get("VESUVIUS_SCROLL", "PHerc0846B")
+
+
+def current():
+    return SCROLLS[scroll()]
+
+
+def run_id():
+    return "four-grid-" + ("1667" if current() == A else "846b")
+
+
+def layout_shape():
+    if current() == B:
+        return (1804, 101329)
+    spec = json.loads(Path("layout/layout.json").read_bytes())
+    if not spec.get("contact") or spec.get("pitch_cells") != 4.0:
+        raise ValueError("PHerc1667 requires the ordered layout")
+    h, w = spec["shape"]
+    if not (0 < h < 3000 and 0 < w < 50000):
+        raise ValueError("Unexpected PHerc1667 layout size")
+    return (h, w)
 
 
 def axis(n, shift):
@@ -96,7 +131,8 @@ def schedule(keys, scan=B):
     return np.column_stack([ijk, xyz, valid, raw[:, 0]])[order].astype("<i4")
 
 
-def input_keys(folder, scan=B):
+def input_keys(folder, scan=None):
+    scan = scan or current()
     if (
         sha(folder / "ct.json") != scan.inventory
         or sha(folder / "curve.json") != scan.curve
@@ -110,7 +146,8 @@ def input_keys(folder, scan=B):
     )
 
 
-def load_rows(folder, scan=B):
+def load_rows(folder, scan=None):
+    scan = scan or current()
     info = json.loads((folder / "plan.json").read_bytes())
     rows = np.load(folder / "tiles.npy", allow_pickle=False)
     if (
@@ -131,13 +168,14 @@ def load_rows(folder, scan=B):
 
 
 def prepare(dest=Path("plan")):
+    prefix = "1667-" if current() == A else ""
     bundled = Path(__file__).parent / "scans"
     dest.mkdir(exist_ok=True, parents=True)
     for name in ("ct.json", "curve.json", "plan.json"):
         raw = (
-            gzip.decompress((bundled / "ct.json.gz").read_bytes())
+            gzip.decompress((bundled / (prefix + "ct.json.gz")).read_bytes())
             if name == "ct.json"
-            else (bundled / name).read_bytes()
+            else (bundled / (prefix + name)).read_bytes()
         )
         target = dest / name
         if target.exists() and target.read_bytes() != raw:
@@ -146,7 +184,7 @@ def prepare(dest=Path("plan")):
             target.write_bytes(raw)
     target = dest / "tiles.npy"
     if not target.exists():
-        rows = schedule(input_keys(dest))
+        rows = schedule(input_keys(dest), current())
         with target.with_suffix(".tmp").open("wb") as f:
             np.save(f, rows, allow_pickle=False)
         target.with_suffix(".tmp").replace(target)

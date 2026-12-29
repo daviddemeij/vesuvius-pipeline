@@ -30,6 +30,10 @@ def setup():
         .read_text()
         .split('extern "C" __global__ void assemble')[0]
     )
+    from ..plan import current
+
+    z, y, x = current().volume
+    s = f"#define CT_Z {z}\n#define CT_Y {y}\n#define CT_X {x}\n" + s
     op = cp.RawKernel(s + Path(__file__).with_name("surface.cu").read_text(), "surface")
     op.compile()
     return op

@@ -13,8 +13,10 @@ import torch
 def _load():
     if str(
         torch.__version__
-    ) != "2.5.1+cu124" or torch.cuda.get_device_capability() != (8, 9):
-        raise RuntimeError("The RMS reduction assumes PyTorch 2.5.1+cu124 and SM89")
+    ) != "2.5.1+cu124" or torch.cuda.get_device_capability() not in ((8, 0), (8, 9)):
+        raise RuntimeError(
+            "The RMS reduction assumes PyTorch 2.5.1+cu124 and SM80 or SM89"
+        )
     with TemporaryDirectory() as d:
         path = Path(d) / "wsm2.so"
         subprocess.run(
@@ -22,7 +24,7 @@ def _load():
                 "nvcc",
                 "-O3",
                 "-std=c++17",
-                "-arch=sm_89",
+                f"-arch=sm_{torch.cuda.get_device_capability()[0]}{torch.cuda.get_device_capability()[1]}",
                 "-Xcompiler",
                 "-fPIC",
                 "--shared",

@@ -10,7 +10,9 @@ import tifffile
 
 from .io import atomic, sha
 
-H, W = 1804, 101329
+from . import plan
+
+H, W = plan.layout_shape()
 STRIPE = 2048
 NATIVE = "surface-native.zip"
 folder = Path("export")
@@ -163,7 +165,7 @@ def native(x):
         zyx, normal, shift, strict = a["zyx"], a["normal"], d["uv"], a["strict_two"]
         assert valid.shape == (H, min(2048, W - x))
         assert not np.any(zyx[valid] == 65535)
-        assert np.all(zyx[valid].astype(float) / 4 + 0.5 < [13926, 7859, 7859])
+        assert np.all(zyx[valid].astype(float) / 4 + 0.5 < plan.current().volume)
         assert not np.any(shift[~valid])
         assert grade.dtype == "u1"
         assert (
@@ -201,7 +203,7 @@ def native(x):
 
 def mesh(x):
     cols = min(4097, W - x)
-    name = f"PHerc0846B-u{x:06}.tifxyz"
+    name = f"{plan.scroll()}-u{x:06}.tifxyz"
     out = folder / name
     out.mkdir(exist_ok=True)
     arr = surface(folder, (x, 0, cols, H))
@@ -238,9 +240,10 @@ def mesh(x):
         format="tifxyz",
         scale=[0.125, 0.125],
         bbox=[lo, hi],
-        scan="20250804142305",
-        scroll="PHerc0846B",
-        voxel_size_um=9.362,
+        scan="20251217075048" if plan.current() == plan.A else "20250804142305",
+        level=plan.current().level,
+        scroll=plan.scroll(),
+        voxel_size_um=plan.current().pitch,
         origin_uv=[x, 0],
         grid_shape=[H, cols],
         pitch_voxels=8,
@@ -273,7 +276,7 @@ def mesh(x):
 def export():
     spec = json.loads((BASE / "layout.json").read_bytes())
     if spec["shape"] != [H, W]:
-        raise ValueError("Unexpected 846B map shape")
+        raise ValueError("Unexpected map shape")
     folder.mkdir(exist_ok=True)
     records = []
     tmp = folder / "native.tmp"

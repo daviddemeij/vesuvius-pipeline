@@ -7,6 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
+from ..plan import run_id
 from ..io import atomic, require, sha
 from .solve import SOL, loss
 
@@ -18,7 +19,7 @@ def accept():
     require(
         check["source"] == source
         and (
-            source["run"] == "four-grid-846b"
+            source["run"] == run_id()
             or sha("capture/complete.json")
             in {
                 "bfda248b72b91080c733f3fecf23f9966f281f30dd9d0c8c5dfe655f1a040c10",

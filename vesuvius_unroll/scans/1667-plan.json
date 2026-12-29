@@ -1,0 +1,69 @@
+{
+  "kind": "1667-four-grid-v1",
+  "offsets_zyx": [
+    [
+      0,
+      0,
+      0
+    ],
+    [
+      18,
+      56,
+      96
+    ],
+    [
+      38,
+      114,
+      38
+    ],
+    [
+      56,
+      18,
+      134
+    ]
+  ],
+  "tiles_per_grid": [
+    13267,
+    13217,
+    13408,
+    13322
+  ],
+  "retained_grid_multiplicity": [
+    0,
+    4165656336,
+    38652976116,
+    67455995284,
+    24133880680
+  ],
+  "volume": [
+    9269,
+    3808,
+    3808
+  ],
+  "side": 192,
+  "overlap": 38,
+  "stride": 154,
+  "trim": 14,
+  "chunk": 128,
+  "tiles": 53214,
+  "tiles_sha256": "bfcb49c77d2e2a479d2a607d814b85466b110ca5e55325da80471863808a1c9a",
+  "ct_sha256": "0cda3cc433e84fd1ac11ef93fcd6b8eaae2f4488671346d87f9443da1d74dedc",
+  "curve_sha256": "8bdc05fb74b3950964a96324e55bd45e7feaa79d851a85d7b91e379eacade9d1",
+  "ct": {
+    "unique": 31838,
+    "peak_chunks": 1050,
+    "total_touches": 836836,
+    "max_per_tile": 27,
+    "stored_chunks": 17902,
+    "stored_bytes": 37543215104,
+    "stored_peak_chunks": 691,
+    "stored_touches": 634404,
+    "zero_fill_only_tiles": 0
+  },
+  "q": {
+    "unique": 4580,
+    "peak_chunks": 149,
+    "total_touches": 275278,
+    "max_per_tile": 8
+  }
+}

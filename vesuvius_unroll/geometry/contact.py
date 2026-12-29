@@ -224,8 +224,8 @@ def adjust(p, n, seen, force, limit=1.5):
     return out, int((delta != 0).any(1).sum())
 
 
-def ordered():
-    base, dest = Path("relaxed"), Path("ordered")
+def ordered(dest=Path("ordered")):
+    base = Path("relaxed")
     primary, outer = 1.35, 2.0
     limit = 2.5
     volume = (9269, 3808, 3808)

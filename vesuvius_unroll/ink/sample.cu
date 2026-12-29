@@ -1,7 +1,7 @@
 // Axis order ZYX, volume is a sparse collection of 128-cubes in CUDA memory.
 typedef unsigned char U;
 extern "C" __device__ float voxel(const unsigned long long *ptr, int z,int y,int x) {
-    if((unsigned)z>=13926 || (unsigned)y>=7859 || (unsigned)x>=7859) return 0;
+    if((unsigned)z>=CT_Z || (unsigned)y>=CT_Y || (unsigned)x>=CT_X) return 0;
     const auto *p=reinterpret_cast<const U*>(ptr[((z>>7)*62+(y>>7))*62+(x>>7)]);
     return p ? (float)p[((z&127)*128+(y&127))*128+(x&127)] : 0;
 }
