@@ -2,6 +2,8 @@
 
 29 December 2026 · Apple M5, 32 GB · CPU geometry in an isolated Python 3.11 environment. No new GPU allocation. Reference digests and raw measurement summaries are in [evidence](evidence/). Elapsed times include competing work on the Mac. The commands in [the replay guide](replay.md) separate stored inputs from new computation.
 
+For the paired slab timings and geometry diagnostics, see the [comparison with Forrest’s max](max.md).
+
 ## Does the 846B recipe transfer to PHerc1667?
 
 The standalone solver rebuilt 15 slab solutions from the full cached WSM graph with 2,550,986 patches and 10,494,416 links. It then fit the same turns twice. No reference coordinates or ink went into either solve. The ordered settings had already been selected on 1667. This is a repeatability test on a development scroll.

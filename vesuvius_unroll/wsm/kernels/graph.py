@@ -1,4 +1,4 @@
-"""Fixed-shape CUDA replay for WSM v3, batch four, phase, band and foreground only."""
+"""Fixed-shape CUDA replay for WSM v3, phase, band and foreground only."""
 
 from unittest.mock import patch
 
@@ -6,8 +6,9 @@ import numpy as np
 import torch
 from torch.nn.functional import avg_pool3d
 
-BATCH, SIDE = 4, 192
 from .native import Normalizer
+
+SIDE = 192
 
 
 def lookup(raw, tables):
@@ -41,7 +42,7 @@ class Replay:
     """
 
     @torch.no_grad()
-    def __init__(self, model, atlas, batch, *, use_lut=False):
+    def __init__(self, model, atlas, batch, *, use_lut=False, dtype=torch.bfloat16):
         if (
             model.training
             or model.ct_norm != "zscore_nonzero"
@@ -50,11 +51,12 @@ class Replay:
             raise ValueError("Requires the pinned WSM v3 eval model")
         self.atlas = atlas
         self.lut = Normalizer() if use_lut else None
+        size = 2 if dtype == torch.float16 else 4
         self.raw = torch.empty(
-            (BATCH, SIDE, SIDE, SIDE), dtype=torch.uint8, device="cuda"
+            (size, SIDE, SIDE, SIDE), dtype=torch.uint8, device="cuda"
         )
         self.input = torch.empty(
-            (BATCH, 256) if use_lut else self.raw.shape,
+            (size, 256) if use_lut else self.raw.shape,
             dtype=torch.float32,
             device="cuda",
         )
@@ -77,7 +79,7 @@ class Replay:
             fg = (self.raw > 0).float()
             with (
                 patch.object(atlas, "normalize_ct", prepared),
-                torch.amp.autocast(device_type="cuda", dtype=torch.bfloat16),
+                torch.amp.autocast(device_type="cuda", dtype=dtype),
             ):
                 result = model(self.raw[:, None])
             return projections(fg, result)
@@ -102,7 +104,7 @@ class Replay:
             or batch.dtype != np.uint8
             or not batch.flags.c_contiguous
         ):
-            raise ValueError("Requires contiguous uint8 CT [4,192,192,192]")
+            raise ValueError(f"Requires contiguous uint8 CT {tuple(self.raw.shape)}")
         self.raw.copy_(torch.from_numpy(batch))
         if self.lut is None:
             self.input.copy_(

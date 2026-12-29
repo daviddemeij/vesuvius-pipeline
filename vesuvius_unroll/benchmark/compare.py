@@ -99,7 +99,10 @@ class Coverage:
         c = p[..., 1:, :-1, :][ok]
         d = p[..., :-1, :-1, :][ok]
         u, v, w, t = b - a, c - a, c - d, b - d
-        norm = lambda x: np.sqrt(np.einsum("ij,ij->i", x, x))
+
+        def norm(x):
+            return np.sqrt(np.einsum("ij,ij->i", x, x))
+
         sides = np.stack([norm(x) for x in (u, v, w, t)])
         self.pairs += int(sides.size)
         self.excess += int((sides > 16).sum())

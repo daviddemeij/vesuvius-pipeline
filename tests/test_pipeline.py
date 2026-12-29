@@ -11,13 +11,17 @@ import numpy as np
 
 from vesuvius_unroll import ct, models, plan
 from vesuvius_unroll.fingerprints import packet
-from vesuvius_unroll.ink.runner import compress
 from vesuvius_unroll.io import atomic, sha
 from vesuvius_unroll.wsm.predict import Spec, resume, write
+
+# Reader dimensions are bound at import. These fixtures use the fixed 846B grid.
+with patch.dict(os.environ, VESUVIUS_SCROLL="PHerc0846B"):
+    from vesuvius_unroll.ink.runner import compress
 
 
 class Workspace(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch.dict(os.environ, VESUVIUS_SCROLL="PHerc0846B"))
         tmp = self.enterContext(tempfile.TemporaryDirectory())
         self.enterContext(contextlib.chdir(tmp))
 

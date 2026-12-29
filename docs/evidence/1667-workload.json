@@ -1,0 +1,106 @@
+{
+  "active": 42728,
+  "counts": "3829ee44db88ea009467fd4d24a8cca946ccc75806e1a6405238a6d716d435c5",
+  "inventory": "0cda3cc433e84fd1ac11ef93fcd6b8eaae2f4488671346d87f9443da1d74dedc",
+  "ours": 45123,
+  "ours_over_threshold": 43912,
+  "plan": "bfcb49c77d2e2a479d2a607d814b85466b110ca5e55325da80471863808a1c9a",
+  "slabs": [
+    {
+      "active": 2301,
+      "candidate": 3600,
+      "coarse": 2301,
+      "slab": -13
+    },
+    {
+      "active": 2841,
+      "candidate": 4356,
+      "coarse": 2841,
+      "slab": -12
+    },
+    {
+      "active": 3120,
+      "candidate": 4424,
+      "coarse": 3123,
+      "slab": -11
+    },
+    {
+      "active": 3317,
+      "candidate": 4620,
+      "coarse": 3317,
+      "slab": -10
+    },
+    {
+      "active": 3023,
+      "candidate": 4412,
+      "coarse": 3023,
+      "slab": -9
+    },
+    {
+      "active": 2789,
+      "candidate": 4048,
+      "coarse": 2789,
+      "slab": -8
+    },
+    {
+      "active": 3221,
+      "candidate": 4512,
+      "coarse": 3221,
+      "slab": -7
+    },
+    {
+      "active": 3309,
+      "candidate": 4736,
+      "coarse": 3309,
+      "slab": -6
+    },
+    {
+      "active": 3483,
+      "candidate": 5104,
+      "coarse": 3483,
+      "slab": -5
+    },
+    {
+      "active": 3615,
+      "candidate": 5108,
+      "coarse": 3615,
+      "slab": -4
+    },
+    {
+      "active": 3583,
+      "candidate": 4900,
+      "coarse": 3583,
+      "slab": -3
+    },
+    {
+      "active": 3408,
+      "candidate": 4552,
+      "coarse": 3408,
+      "slab": -2
+    },
+    {
+      "active": 2949,
+      "candidate": 4420,
+      "coarse": 2949,
+      "slab": -1
+    },
+    {
+      "active": 1769,
+      "candidate": 3768,
+      "coarse": 1769,
+      "slab": 0
+    }
+  ],
+  "upstream": {
+    "boxes": "58efe3ada9bedbdc1452faf0373cce34c62c9a91e67513e6db32e0665a8819a3",
+    "coarse": "f7256bdc7b0454baa322e1edc9b35fe96f994ec4083be49e6c19bf8b175f76e7",
+    "inventory": "fabc69a1a6dc9f6ca0eb067611c63201683c70f189515bedfbc1381754aeab94",
+    "keys": 94,
+    "mask": "1387c305fe225f167fd0c8546a96d9aa1a8d196c6195c0d79bec50fb80bf47da",
+    "selected": 42731,
+    "slabs": "50c9802da9d1e4e1bd29af2065b6fba7c0aa9957f7191284d55fd8f4cd63f20f",
+    "volume": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc1667/volumes/20251217075048-2.399um-0.2m-78keV-masked.zarr/5/",
+    "windows": 62560
+  },
+  "our_active_ids_sha256": "b6b5d7e8257fe3df913d9a7cc6366c3817bf89a827fb9f95c6e3bae5887912b6"
+}

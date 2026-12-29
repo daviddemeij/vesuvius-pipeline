@@ -1,0 +1,142 @@
+{
+  "control": {
+    "any_flag": 6838198,
+    "binary": "480e99b5cbfcd91db791b8dcecaa4f0769e8399d7538bba778c5ce015ea6547e",
+    "counts": {
+      "CLOSE": 1347087,
+      "CORE": 305201,
+      "CREASE": 7783,
+      "CUT": 11515,
+      "DOUBLE": 241853,
+      "LEFT": 0,
+      "LONG": 18101,
+      "NEEDLE": 17964,
+      "ORDER": 177,
+      "OUT": 0,
+      "PRESSED": 5019340,
+      "RADIUS": 7567,
+      "SHORT": 1933,
+      "SIDE": 369,
+      "ZIGZAG": 534
+    },
+    "long_or_short": 20000,
+    "measured": 18484940,
+    "output": [
+      "SHAPE nodes 18484940 triangles 36497807, squares torn over 64 voxels 471 [2 s]",
+      "  24535 pieces, 43552 links between them, 2295 rounds",
+      "TURNS steps against the count 80, islands 3279, hand -1, du x dv looks outwards, share 0.986 [3 s]",
+      "CUT pairs 3380, by the grades of both (worse first): 1-1 0 1-2 0 1-3 0 2-2 3380 2-3 0 3-3 0 [4 s]",
+      "CLOSE nodes too close to another turn 1347087, to the same turn 230251 [5 s]",
+      "ORDER crossings 30196787, out of order 286, wrong side 660, places with turns left out 838498, nodes added as mirrored 73 [6 s]"
+    ],
+    "seconds": 6.067885166994529,
+    "shape": 274430,
+    "sources": {
+      "center": "990e9d90cf389041c95be461558f60c13ef016ddafd2b9f4b12d11a01fe6a08e",
+      "map-000000.npz": "2d32efe2ce1cfac08dfecb5e6c46a6acf119229427e0949ea058e22fec89b801",
+      "map-002048.npz": "19a5233e45f7621e9597a5f2f6b0b2a0174c9a07f83d639f90aaaec5a22e06cd",
+      "map-004096.npz": "eb3d00e265df2bfc0bd14276f8e7777cd4af4038f649d6e1e092e76fa0c908f5",
+      "map-006144.npz": "be53ed00d8f50f9276373e35fdfc3dc41baff164b84c4706fff93188982a6f76",
+      "map-008192.npz": "27b6c43c681df8c9e5d6dd32eac375c51ed3d48f32ed3e99b42fa1491eca2da5",
+      "map-010240.npz": "5a4dce1ad8377f1f91521de6afcca63ed9198be847a78273d713b7f4f10c75cb",
+      "map-012288.npz": "6b5e7b363ed9d42185997ade47abc06c20fe6a0201840e8c69753ef247aeacdc",
+      "map-014336.npz": "7b72cacd63defba1ce1bf4b0593bc14156fb18511965f6fa0313c9956c2e8271",
+      "map-016384.npz": "4c4692892138811d951712ae9130470d4ec0608f1fe673c447f47ebab6b114ed",
+      "map-018432.npz": "ac1479866bbc2fde2b7b90f138b02f329d8a02934781da37ab45ffc6fe9cb8a3",
+      "map-020480.npz": "d24e728930860dd5997e39bab7f082d98ced1e2c498eeac23aeced55002c22b8",
+      "map-022528.npz": "c6a986728e756792e168ccc49ab1a295e461e57002f1780eea109ddf7554dd64",
+      "map-024576.npz": "b867b81cfd423fc58504b96c853c8e091ffef1b56d17ff6e828cf85afd34b2c1",
+      "map-026624.npz": "d615348ecf31c3b847caceed474382db8d439134f9b019b66838295fa18cc2ee"
+    },
+    "threads": 6
+  },
+  "max": {
+    "any_flag": 5701177,
+    "binary": "480e99b5cbfcd91db791b8dcecaa4f0769e8399d7538bba778c5ce015ea6547e",
+    "counts": {
+      "CLOSE": 925576,
+      "CORE": 276783,
+      "CREASE": 41901,
+      "CUT": 28517,
+      "DOUBLE": 225970,
+      "LEFT": 0,
+      "LONG": 248686,
+      "NEEDLE": 94472,
+      "ORDER": 666,
+      "OUT": 0,
+      "PRESSED": 4140460,
+      "RADIUS": 10158,
+      "SHORT": 7319,
+      "SIDE": 371,
+      "ZIGZAG": 15531
+    },
+    "long_or_short": 254622,
+    "measured": 18166605,
+    "output": [
+      "SHAPE nodes 18166605 triangles 35861132, squares torn over 64 voxels 409 [2 s]",
+      "  23699 pieces, 42636 links between them, 3222 rounds",
+      "TURNS steps against the count 38, islands 2109, hand -1, du x dv looks outwards, share 0.986 [3 s]",
+      "CUT pairs 9826, by the grades of both (worse first): 1-1 0 1-2 0 1-3 0 2-2 9826 2-3 0 3-3 0 [4 s]",
+      "CLOSE nodes too close to another turn 925576, to the same turn 170989 [5 s]",
+      "ORDER crossings 30779331, out of order 946, wrong side 727, places with turns left out 667081, nodes added as mirrored 42 [6 s]"
+    ],
+    "seconds": 6.102107750019059,
+    "shape": 516960,
+    "sources": {
+      "center": "990e9d90cf389041c95be461558f60c13ef016ddafd2b9f4b12d11a01fe6a08e",
+      "published": "c570a33f5e5f9c98a7fbaddbc7cbcef118ca07168bf7e9cc425d6cba1c7af05a"
+    },
+    "threads": 6
+  },
+  "swapped": {
+    "any_flag": 6836664,
+    "binary": "480e99b5cbfcd91db791b8dcecaa4f0769e8399d7538bba778c5ce015ea6547e",
+    "counts": {
+      "CLOSE": 1347827,
+      "CORE": 303709,
+      "CREASE": 7701,
+      "CUT": 11491,
+      "DOUBLE": 241700,
+      "LEFT": 0,
+      "LONG": 17989,
+      "NEEDLE": 17907,
+      "ORDER": 180,
+      "OUT": 0,
+      "PRESSED": 5018245,
+      "RADIUS": 7515,
+      "SHORT": 1944,
+      "SIDE": 386,
+      "ZIGZAG": 541
+    },
+    "long_or_short": 19904,
+    "measured": 18484558,
+    "output": [
+      "SHAPE nodes 18484558 triangles 36497055, squares torn over 64 voxels 475 [2 s]",
+      "  24526 pieces, 43534 links between them, 2325 rounds",
+      "TURNS steps against the count 78, islands 3303, hand -1, du x dv looks outwards, share 0.986 [3 s]",
+      "CUT pairs 3354, by the grades of both (worse first): 1-1 0 1-2 0 1-3 0 2-2 3354 2-3 0 3-3 0 [5 s]",
+      "CLOSE nodes too close to another turn 1347827, to the same turn 230051 [6 s]",
+      "ORDER crossings 30196939, out of order 286, wrong side 691, places with turns left out 838613, nodes added as mirrored 81 [7 s]"
+    ],
+    "seconds": 7.153263084008358,
+    "shape": 274089,
+    "sources": {
+      "center": "990e9d90cf389041c95be461558f60c13ef016ddafd2b9f4b12d11a01fe6a08e",
+      "map-000000.npz": "4663d33a637dcfdb4cb8ada92c88a63f1116d6d41d887442dfa862b4c73100b2",
+      "map-002048.npz": "f24f95d314b880d4a3dc9762470e48d4a113dc0c3193e850508d36fd42683ebe",
+      "map-004096.npz": "ddc4529396d58179c48a23f8ef829f890d94453b523e3871bd256a1d4c6d0c13",
+      "map-006144.npz": "c6eca4e9c2d8ca262c74eb6289f95b67080fcb412d425c3438fcf9690051056e",
+      "map-008192.npz": "7b5e0715ebee0e3350a05c21fc683a0955c93f543be2326289ce8693b655a05e",
+      "map-010240.npz": "cd84024fe6c31e7adee98ae3e39ab237f8c0378c4890e2464dcc897d082443b3",
+      "map-012288.npz": "c298776df9cff8cc845efc605990090d841317fdd0c23928dcc87f4c380cfd27",
+      "map-014336.npz": "26ca7d17e00a1bf3280230cf927d281806c45fbdb9f245f591e4f04ae485edff",
+      "map-016384.npz": "c296c1719f9d22445521fcef679a4aa4ec6879e049e293277d309af679a5c04d",
+      "map-018432.npz": "038f66c0d191e6513ebe0f6da236659469140669829d576d4470778188de1d51",
+      "map-020480.npz": "114d434fd83b7552e28bc9945d5c244c1942c2d9d13bfb6e992497b022382aa6",
+      "map-022528.npz": "1510062bdc7b83cd5f9b375188de58b0ddb368de6f96845a678ac612e4da904e",
+      "map-024576.npz": "edc4253942adc8cdc691d53fc8934a9c00230e038efdba488adb02271788cc8e",
+      "map-026624.npz": "a93bc1e1e8c547dabde2009ff15b1210c1ca2d5b6597afaaacd8b52487cdbd27"
+    },
+    "threads": 6
+  }
+}

@@ -21,6 +21,20 @@ Spec = namedtuple("Spec", "idx origin_zyx valid_shape_zyx")
 ROOT = Path("capture")
 
 
+def profile(backend, device):
+    """Keep the original batch on CPU and native BF16 GPUs. T4 has FP16 tensor cores."""
+    if device == "cpu":
+        return 4, "fp32"
+    import torch
+
+    major, minor = torch.cuda.get_device_capability()
+    if (major, minor) == (7, 5) and "T4" in torch.cuda.get_device_name().split():
+        require(backend in ("auto", "graph", "eager"), "Unsupported T4 backend")
+        return 2, "fp16"
+    require(major >= 8 and torch.cuda.is_bf16_supported(), "WSM requires BF16 or T4")
+    return 4, "bf16"
+
+
 def predictor(weights, backend, device, first):
     import torch
 
@@ -30,10 +44,11 @@ def predictor(weights, backend, device, first):
 
     torch.set_num_threads(1)
     gpu = device == "cuda"
+    batch_size, precision = profile(backend, device)
+    dtype = torch.float16 if precision == "fp16" else torch.bfloat16
     if gpu:
         torch.set_float32_matmul_precision("high")
         torch.backends.cuda.matmul.allow_tf32 = torch.backends.cudnn.allow_tf32 = True
-        require(torch.cuda.is_bf16_supported(), "WSM requires BF16 hardware")
     else:
         torch.set_num_threads(min(8, os.cpu_count() or 1))
     net, meta = load_atlas_checkpoint(weights, torch.device(device))
@@ -48,7 +63,7 @@ def predictor(weights, backend, device, first):
 
     def eager(batch):
         x = torch.from_numpy(batch).to(device)
-        with torch.no_grad(), torch.autocast(device, dtype=torch.bfloat16, enabled=gpu):
+        with torch.no_grad(), torch.autocast(device, dtype=dtype, enabled=gpu):
             out = net(x[:, None])
         return {
             k: v.cpu().numpy() for k, v in projections((x > 0).float(), out).items()
@@ -61,8 +76,10 @@ def predictor(weights, backend, device, first):
         cuda=torch.version.cuda,
         cudnn=torch.backends.cudnn.version(),
         engine="eager",
+        precision=precision,
+        batch_size=batch_size,
     )
-    if not gpu or backend == "eager" or len(first) != 4:
+    if not gpu or backend == "eager" or len(first) != batch_size:
         if not gpu:
             info["engine"] = "low_memory"
 
@@ -86,7 +103,7 @@ def predictor(weights, backend, device, first):
             graph = fast(net, atlas, first)
             graph.audit_lut(first)
         else:
-            graph = Replay(net, atlas, first)
+            graph = Replay(net, atlas, first, dtype=dtype)
         got = graph(first)
         for k in reference:
             require(
@@ -113,7 +130,7 @@ def predictor(weights, backend, device, first):
                 calibrated_against="same-device eager",
                 calibration_tiles=len(first),
             )
-            return lambda x: graph(x) if len(x) == 4 else eager(x), info
+            return lambda x: graph(x) if len(x) == batch_size else eager(x), info
         except (
             ValueError,
             RuntimeError,
@@ -127,12 +144,14 @@ def predictor(weights, backend, device, first):
     return eager, info
 
 
-def read_batches(rows, etags, start, end, workers):
+def read_batches(rows, etags, start, end, workers, batch_size=4):
     specs = [
         Spec(i, tuple(r[3:6]), tuple(r[6:9]))
         for i, r in enumerate(rows[start:end].tolist(), start)
     ]
-    yield from ct.groups(ct.read_tiles(specs, etags, workers=workers, ahead=160))
+    yield from ct.groups(
+        ct.read_tiles(specs, etags, workers=workers, ahead=160), batch=batch_size
+    )
 
 
 def threaded(batches):
@@ -242,7 +261,9 @@ def run(weights, backend="auto", device="cuda", limit=None, workers=24, rolling=
         ready = []
 
     with ThreadPoolExecutor(5) as pool:
-        for spans, batch in threaded(read_batches(rows, etags, start, end, workers)):
+        batch_size, _ = profile(backend, device)
+        batches = read_batches(rows, etags, start, end, workers, batch_size)
+        for spans, batch in threaded(batches):
             if batch is not None:
                 if net is None:
                     net, info = predictor(weights, backend, device, batch)
