@@ -1,0 +1,393 @@
+{
+  "platform": "Apple M5, 32 GB, CPython 3.11.14",
+  "prefix": {
+    "edges": 47,
+    "fields_read": 1183,
+    "nodes": 91,
+    "nonempty_planes": 2,
+    "planes_compared": 20,
+    "planes_exact": 20,
+    "points": 282
+  },
+  "public_asset_sha256": {
+    "example-page1.npz": "bc3c31135cd0d82c8d8661c037c9b72a7b7fba285213d6bfc2ab53dad198f628",
+    "surface-native.zip": "009ffc16c443516efcb94553255ff6cd1be6c933064eb5ad458551250056782b",
+    "surface-tifxyz.zip": "c156bb3bc8c1046294575a4266fe6992241a00ae9c2f8b578304b2d2bf72f33a"
+  },
+  "reader_control": {
+    "changed": 0,
+    "ct_chunks": 35,
+    "max_gray_delta": 0,
+    "probe": "e95144d54732946a279ad2d1dddf0c406cae6e14b4caea7c66e976d55168cbef",
+    "resampled": {
+      "correlation": 0.9999994676686622,
+      "linear_mae": 5.755238453275524e-05,
+      "linear_max_abs": 0.00037553906440734863,
+      "normalization_max_abs": 0.0
+    },
+    "saved": {
+      "correlation": 0.9999994676686622,
+      "linear_mae": 5.755238453275524e-05,
+      "linear_max_abs": 0.00037553906440734863,
+      "normalization_max_abs": 0.0
+    },
+    "voxels": 3096576,
+    "weights": "f0b95b10be83ffdfc92005646b268266768b5b466205a4969b3ea9554d8ef826"
+  },
+  "registration": {
+    "flag_changes": {
+      "g": 32387,
+      "strict_two": 19453,
+      "two": 12350
+    },
+    "identical": 64166238,
+    "measured_reference": 70337352,
+    "measured_replay": 70337341,
+    "shape": [
+      1804,
+      101329
+    ],
+    "shared": 70329313,
+    "support_iou": 0.999771598362252,
+    "within_one": 70303940,
+    "within_six": 70327859,
+    "worst_voxels": 83.36403601074026
+  },
+  "stages": {
+    "graph-replay": {
+      "build": {
+        "differences": [],
+        "reference": "070d723a87d6d4a9aca5fd6dd3b8058ff55eb242aa9119071eddbbab4326ee2a",
+        "results": {
+          "active": 262343,
+          "edges": 81251709,
+          "graph": "8200d60e3cd13e2c7c8422fa354052fd41804b495919e16d39d5ce56fa0230a5",
+          "graph plan": "3fedd13ef8f904d27ffc2afc4c013eb3ad3803ed2b2d6fa0237ecac3c2612a8a",
+          "nodes": 20265585,
+          "planes": 436,
+          "points": 286296807
+        },
+        "stages": [
+          "build"
+        ]
+      },
+      "flatten": {
+        "differences": [
+          "layout/.",
+          "layout/attachments",
+          "layout/strain"
+        ],
+        "reference": "070d723a87d6d4a9aca5fd6dd3b8058ff55eb242aa9119071eddbbab4326ee2a",
+        "results": {
+          "layout/.": "4d747b49f566ed5d611daba67659f819ed04ee1fd5540716b5c8063a538659f2",
+          "layout/attachments": "4107a288e61e2061af8e755c2b3a4c2964a7ec3986e0991f0823defa9dca18e2",
+          "layout/chunks": [
+            "map-000000.npz",
+            "map-002048.npz",
+            "map-004096.npz",
+            "map-006144.npz",
+            "map-008192.npz",
+            "map-010240.npz",
+            "map-012288.npz",
+            "map-014336.npz",
+            "map-016384.npz",
+            "map-018432.npz",
+            "map-020480.npz",
+            "map-022528.npz",
+            "map-024576.npz",
+            "map-026624.npz",
+            "map-028672.npz",
+            "map-030720.npz",
+            "map-032768.npz",
+            "map-034816.npz",
+            "map-036864.npz",
+            "map-038912.npz",
+            "map-040960.npz",
+            "map-043008.npz",
+            "map-045056.npz",
+            "map-047104.npz",
+            "map-049152.npz",
+            "map-051200.npz",
+            "map-053248.npz",
+            "map-055296.npz",
+            "map-057344.npz",
+            "map-059392.npz",
+            "map-061440.npz",
+            "map-063488.npz",
+            "map-065536.npz",
+            "map-067584.npz",
+            "map-069632.npz",
+            "map-071680.npz",
+            "map-073728.npz",
+            "map-075776.npz",
+            "map-077824.npz",
+            "map-079872.npz",
+            "map-081920.npz",
+            "map-083968.npz",
+            "map-086016.npz",
+            "map-088064.npz",
+            "map-090112.npz",
+            "map-092160.npz",
+            "map-094208.npz",
+            "map-096256.npz",
+            "map-098304.npz",
+            "map-100352.npz"
+          ],
+          "layout/shape": [
+            1804,
+            101329
+          ],
+          "layout/strain": "0ea50f1de5c6fb93c12b9c3aa96b33ae3567c0e2dcebe05a49d5a07ebc579893"
+        },
+        "stages": [
+          "flatten"
+        ]
+      },
+      "plan": {
+        "differences": [],
+        "reference": "070d723a87d6d4a9aca5fd6dd3b8058ff55eb242aa9119071eddbbab4326ee2a",
+        "results": {
+          "plan": "3fedd13ef8f904d27ffc2afc4c013eb3ad3803ed2b2d6fa0237ecac3c2612a8a",
+          "schedule": 299136
+        },
+        "stages": [
+          "plan"
+        ]
+      },
+      "solve": {
+        "differences": [],
+        "reference": "070d723a87d6d4a9aca5fd6dd3b8058ff55eb242aa9119071eddbbab4326ee2a",
+        "results": {
+          "candidate/pass0.npy": "a3f2dc245a1a687264b61546bebf5099ac0443a370a999e3f009525bd343d849",
+          "candidate/pass1.npy": "f5e83db1d5ea26d8a97877bf023229babf6e9e1c802ca8e9c4449dc859d3672f",
+          "main_range": [
+            30,
+            111
+          ],
+          "turns/cc.npy": "824cc7c6cc6a50e40156a412ded4caeba57f16948f101982ecf8b81b4a2991f3",
+          "turns/grade.npy": "f6599f3868da285f5669ef7e549e7005c564c3f4fe801a40afbce30bb0eae275",
+          "turns/slabs-aligned.npy": "ef0899a9a077c818fce2d648e1bd41b42df4a955489bae4402cedc0c279d4b7f",
+          "turns/tangent-2.npy": "11faf26f9ddfd2660f47232ad5444c55abeb99105aa30fef8dc736fed3841d18",
+          "turns/turn.npy": "0504196311bca4da9b2646b362bd7ea48d68551f16c52e34002a2fb79c52e1d2"
+        },
+        "stages": [
+          "solve"
+        ]
+      }
+    },
+    "release-replay": {
+      "flatten": {
+        "differences": [],
+        "reference": "070d723a87d6d4a9aca5fd6dd3b8058ff55eb242aa9119071eddbbab4326ee2a",
+        "results": {
+          "layout/.": "2350929e7a038e6e9a5f75e413ae1dcace0dfa3f432114a3a4abe899a09523c4",
+          "layout/attachments": "19b6cfeff99bcc46b02e85aeb7ae33bdb3b91cf4a722c18463828dfc48e6e4cb",
+          "layout/chunks": [
+            "map-000000.npz",
+            "map-002048.npz",
+            "map-004096.npz",
+            "map-006144.npz",
+            "map-008192.npz",
+            "map-010240.npz",
+            "map-012288.npz",
+            "map-014336.npz",
+            "map-016384.npz",
+            "map-018432.npz",
+            "map-020480.npz",
+            "map-022528.npz",
+            "map-024576.npz",
+            "map-026624.npz",
+            "map-028672.npz",
+            "map-030720.npz",
+            "map-032768.npz",
+            "map-034816.npz",
+            "map-036864.npz",
+            "map-038912.npz",
+            "map-040960.npz",
+            "map-043008.npz",
+            "map-045056.npz",
+            "map-047104.npz",
+            "map-049152.npz",
+            "map-051200.npz",
+            "map-053248.npz",
+            "map-055296.npz",
+            "map-057344.npz",
+            "map-059392.npz",
+            "map-061440.npz",
+            "map-063488.npz",
+            "map-065536.npz",
+            "map-067584.npz",
+            "map-069632.npz",
+            "map-071680.npz",
+            "map-073728.npz",
+            "map-075776.npz",
+            "map-077824.npz",
+            "map-079872.npz",
+            "map-081920.npz",
+            "map-083968.npz",
+            "map-086016.npz",
+            "map-088064.npz",
+            "map-090112.npz",
+            "map-092160.npz",
+            "map-094208.npz",
+            "map-096256.npz",
+            "map-098304.npz",
+            "map-100352.npz"
+          ],
+          "layout/shape": [
+            1804,
+            101329
+          ],
+          "layout/strain": "3c3b08749823e6a4ccc5b551062275f9cb1afad23b0cf23dba7ee8c5d83b0b76"
+        },
+        "stages": [
+          "flatten"
+        ]
+      },
+      "render": {
+        "differences": [],
+        "reference": "070d723a87d6d4a9aca5fd6dd3b8058ff55eb242aa9119071eddbbab4326ee2a",
+        "results": {
+          "PHerc0846B-u000000.tifxyz.flags.tif": "1ec39db71c2e3e19233b2a141536fb3da016d2f03913d0487e5af9251b98e7da",
+          "PHerc0846B-u000000.tifxyz/x.tif": "cb4765134a0b663ed7446fec5197d9dd8717984e7ebda221a09fe1fa0904adc3",
+          "PHerc0846B-u000000.tifxyz/y.tif": "4d6d8aab5d1e41e63947f78cd87098304317a5447647b8cd260523e30d48e616",
+          "PHerc0846B-u000000.tifxyz/z.tif": "987fca37de91743ecd5b4247f44fb304629277dda971c5a2df370dab9cde6871",
+          "PHerc0846B-u004096.tifxyz.flags.tif": "f56aeac9bfa37b95df6c843cf2284f7ec6d6244a3078b356055f7fa732fb6a75",
+          "PHerc0846B-u004096.tifxyz/x.tif": "0cb24287230627fa7b586e5fc7e972e893008e720a17c6cdd5f64e4aa8c72033",
+          "PHerc0846B-u004096.tifxyz/y.tif": "8ad020e575ee37f8307a53918a8eda3d931b423fc13ca724f7991e3a9dbf209b",
+          "PHerc0846B-u004096.tifxyz/z.tif": "a8cee021a007095698cfa573f64132436e3615e92b4cc3469343ad67cc0ac449",
+          "PHerc0846B-u008192.tifxyz.flags.tif": "cee521246d8e2ca6c2fbcb25f3138d9c414d6b177f7180d4037b6835a61d6218",
+          "PHerc0846B-u008192.tifxyz/x.tif": "6d87a9c464cd42a319730f34bfa74f732a4671cb1df2a2f034a15a0886fec686",
+          "PHerc0846B-u008192.tifxyz/y.tif": "89e126fb14aac4ae2197884517380746b05cd005d9178be935eda937fc886e6b",
+          "PHerc0846B-u008192.tifxyz/z.tif": "6404f6da844f821a70220e513f515679b43faf2e815e051aa723accfa41c5e38",
+          "PHerc0846B-u012288.tifxyz.flags.tif": "955df8a8425c0d21600cf03868aeb603334d8e6d0b7866f2a74055ac1a32c6fb",
+          "PHerc0846B-u012288.tifxyz/x.tif": "7b3cc6251809e3455f881fec24cf067c5ab63a25af326a3846f0d095dc79304e",
+          "PHerc0846B-u012288.tifxyz/y.tif": "9e6b54d609a018ac3c09da7a869c1516a19fbe1ce4e6e0f0d18dd74b3ccbb73d",
+          "PHerc0846B-u012288.tifxyz/z.tif": "97e789260cb48b9aea2aad2d2435dd4ec9b2dd0f04be205fd22357028851ad1f",
+          "PHerc0846B-u016384.tifxyz.flags.tif": "2ed0f57f3242c0f68f5537959f9eefb9200ceccd53756cfa438d87fd67d1e296",
+          "PHerc0846B-u016384.tifxyz/x.tif": "99cc79efb8e4fa7f67448bdd87087d89de68c9a4a4d079894638d78ef95694d6",
+          "PHerc0846B-u016384.tifxyz/y.tif": "f9332770c18479417af0754ba3a70a0b8a5c98613a849b040442fd8af96a0aa4",
+          "PHerc0846B-u016384.tifxyz/z.tif": "23399cc6c937530f2f517c44019dedb027b6b93880a774f729fb77f2c10b513f",
+          "PHerc0846B-u020480.tifxyz.flags.tif": "32ef3bf3253315c1e3f1d645d0264ab07cbc8f6325bec54294e2c99be6a4bd35",
+          "PHerc0846B-u020480.tifxyz/x.tif": "7aa859d3b42134c226d4878d6a95d11b70375835310a29b5cfcc461982829923",
+          "PHerc0846B-u020480.tifxyz/y.tif": "8bfd26161baafd91d583d20d38ae6233079b1f3e3ba50ee22b637a86d22acee3",
+          "PHerc0846B-u020480.tifxyz/z.tif": "2a35e9f87eac1e3a714405172a850b4a8ed49e6c2edf1d7fa7b76e89e56c884b",
+          "PHerc0846B-u024576.tifxyz.flags.tif": "a1cca152308bf737fa155ab7e3f986255b4be7f41b944adf482d78fce77ca17f",
+          "PHerc0846B-u024576.tifxyz/x.tif": "e299e26090c818ee4f1af04ca19eb3eb5e97602e5c034cab751ca07486a0bbfc",
+          "PHerc0846B-u024576.tifxyz/y.tif": "dcb57935bd0049c36d43a164664541536ca41658920a73f633939312cd438168",
+          "PHerc0846B-u024576.tifxyz/z.tif": "b427022cc0f0e5aae15103876c0954e5ac0ebd754df6af2648b2ade33f4a9ee9",
+          "PHerc0846B-u028672.tifxyz.flags.tif": "407ab60d628b44da7e1693952e5cf4d6431cf68317fb25ff6911e2aa460e4989",
+          "PHerc0846B-u028672.tifxyz/x.tif": "609c08255fcde8e40621134f4f8b72e4a102516ce3c3cc5355ff042520a715be",
+          "PHerc0846B-u028672.tifxyz/y.tif": "c2613f7fdda70d3201214df0d82fc0f10ea84008f08e2b2b2a4554fe1e8d5be7",
+          "PHerc0846B-u028672.tifxyz/z.tif": "b6cc7a816af5eaf3af7e0e61b38b5d1af5da90c7220e50fdd434016af844ecf3",
+          "PHerc0846B-u032768.tifxyz.flags.tif": "9744e19a60ac5eddd8bef50c3e9677c23dfcc04bee7e9bccc7c298e52ac6341c",
+          "PHerc0846B-u032768.tifxyz/x.tif": "47b6687eb3b393392230e28fcec862fc796eeea49ee7792737a62dd5fa35c21d",
+          "PHerc0846B-u032768.tifxyz/y.tif": "c9af2976247563989dc0ff3d31d78a8e0de998add22d5b8a85a86f92bd614aea",
+          "PHerc0846B-u032768.tifxyz/z.tif": "f8b41fec41795c78caac9ccc02894aaf0d4f9383c9f4e8fe1fc287620dcde565",
+          "PHerc0846B-u036864.tifxyz.flags.tif": "883f8c590adbd64d95fb539a79a0657116111948a0c917e31dd4972cfdb34aca",
+          "PHerc0846B-u036864.tifxyz/x.tif": "0e43258b3573f7b5e65e8abc61ec93a72998a332970b40addc874a9f313debd5",
+          "PHerc0846B-u036864.tifxyz/y.tif": "1fec34f2a8da77c4d4f13c78b0c2421fe57a7fc84e872ca9e5370a9ffd8a533f",
+          "PHerc0846B-u036864.tifxyz/z.tif": "86ecbb7085df0d6f367863bc91ed9726671e069f8311d1bb966c3f85ec68ccd1",
+          "PHerc0846B-u040960.tifxyz.flags.tif": "9c08d47f6bc330d8bdf28bb4ac1449f0406d43bf83444db36ba71b4a1a09f38d",
+          "PHerc0846B-u040960.tifxyz/x.tif": "ab94ce261948423056f4897bb30f41ab2ac2e56608f4c1c7f7b2f0d15a5e65fd",
+          "PHerc0846B-u040960.tifxyz/y.tif": "44edd97641f4ee9b123c30adbe14114158b450c4df1cd32e1106f40255e092ad",
+          "PHerc0846B-u040960.tifxyz/z.tif": "a80b660c07bfdba90a398788ff00d0a4dc1fc1695b575cdfe02a27ef315a2631",
+          "PHerc0846B-u045056.tifxyz.flags.tif": "c50eefa346b8c310895aff2712e8aec1ec56587125da0f3557a5f9104db68c97",
+          "PHerc0846B-u045056.tifxyz/x.tif": "91fd0cd99b2e52fd5ccaffd6346e3949da2d3eb1f21a3a22972ddb64a8bab87d",
+          "PHerc0846B-u045056.tifxyz/y.tif": "79e963a9d3cf84aefc051414ff361c330e6ac2cd6272fea2dc0ef784ae32ddd6",
+          "PHerc0846B-u045056.tifxyz/z.tif": "23266f8be0e914749968af1682ccdcf9162980ac5dd1dc35d26b109960653c0e",
+          "PHerc0846B-u049152.tifxyz.flags.tif": "b0fe9762385e38eb7fb62724a2413d38de6ff40956262f42377e1b8d7a251f8a",
+          "PHerc0846B-u049152.tifxyz/x.tif": "710b291f4ac8a5baec05af09fc5f1f99f812771c3eedf1df43119079a62e73e0",
+          "PHerc0846B-u049152.tifxyz/y.tif": "978037ad833af01acbd893f9a27c7fa55d2d0ba543d04971a4f4246e58feef14",
+          "PHerc0846B-u049152.tifxyz/z.tif": "83b1d025b6b460dbb7d0d5452d1c61421319d7643ab5cc02d864a9c9acd39126",
+          "PHerc0846B-u053248.tifxyz.flags.tif": "e90d136bf0dd0043a610d1d52ff1bcf8f7c80b6e036f1ab58b842aa905b036d3",
+          "PHerc0846B-u053248.tifxyz/x.tif": "98ae14448ce0396e185d236c6357bca91999d161cc90b570ead48760ec7fb4bc",
+          "PHerc0846B-u053248.tifxyz/y.tif": "184698a0648f616d42d2950c0831290b4eff24531865fb4f9e21ee41ef03ed53",
+          "PHerc0846B-u053248.tifxyz/z.tif": "29cbca62f8ea052dbaad907a5f39126c1ec8091d4831ccd756b58476c90d64d9",
+          "PHerc0846B-u057344.tifxyz.flags.tif": "6c8d4cea902d98de9e138c286af8ec28568ec49bc116613317bcb5b57d1dc9cb",
+          "PHerc0846B-u057344.tifxyz/x.tif": "b7e966c0665d5b25a0bfa9d030201bc7f8992d67225d0863baf238b59eff3c8a",
+          "PHerc0846B-u057344.tifxyz/y.tif": "be96897758a5a6e4c10916b8ada3609f5ce67afd3be9f35dc31312244e65b61e",
+          "PHerc0846B-u057344.tifxyz/z.tif": "97e36ad110b866e43ddaa283279ac0da0b3b1c29263364d62f149c75159b442c",
+          "PHerc0846B-u061440.tifxyz.flags.tif": "3049cd38868545167c298df4184746e317fa33716d5f7a02d061bef9aaa97168",
+          "PHerc0846B-u061440.tifxyz/x.tif": "3e6f2dba591b52f84cc84861215984804ad09dd190bd6f865401366f3c2491db",
+          "PHerc0846B-u061440.tifxyz/y.tif": "6fe3197ad3531f6444f0a185548b307f437c103aae6f787e812fbb1af8d1646a",
+          "PHerc0846B-u061440.tifxyz/z.tif": "d168edf1b43ba52af7cebe905a29dad847e54a531872a53100e1bb8ff083a994",
+          "PHerc0846B-u065536.tifxyz.flags.tif": "eabc517194906aad51ba33b71a82081e2e2b1fa2832588a2cba8defd6ea1288e",
+          "PHerc0846B-u065536.tifxyz/x.tif": "37e37c126976cd39e650d04ddfcd1b48e50f88517278b65d22747eaa772f9179",
+          "PHerc0846B-u065536.tifxyz/y.tif": "db156aea2d13015f5541d72c8a03b94f1685803602abed8812ec32dc3b56470c",
+          "PHerc0846B-u065536.tifxyz/z.tif": "f2656c39b23ddfb6b0779b2898103ce7e65dac5351eaf8411a1d9d70bcf9dc65",
+          "PHerc0846B-u069632.tifxyz.flags.tif": "82af965282955e5b8ec75fac08c52aa0a82712a56394ae0c40469684986193a6",
+          "PHerc0846B-u069632.tifxyz/x.tif": "f3a0938b108d1d0f67d539277d67d8214a06b566de27382039b56e7f063bb14f",
+          "PHerc0846B-u069632.tifxyz/y.tif": "635253153d64c8e0c4b6a3f592595e0c6f62d8e02c8b8c9812ba1fe64132bf1f",
+          "PHerc0846B-u069632.tifxyz/z.tif": "6a97f02812c2dd5524f6a395976a8a30811ec8ecc6aac0a79234c9e57acbea44",
+          "PHerc0846B-u073728.tifxyz.flags.tif": "5831a1750c8963a863b80a0781a6b6288b1d55fb94bcda68a260d65b944c9d4e",
+          "PHerc0846B-u073728.tifxyz/x.tif": "9f2dd020d7721e1add05ee6857e1832ce6107af0d7569fbcaf0d4b3c537ff738",
+          "PHerc0846B-u073728.tifxyz/y.tif": "e03af58028a538c5572e3337ab290688e7434f4435ca7e14b2229afeb6fccf28",
+          "PHerc0846B-u073728.tifxyz/z.tif": "7063adc2204a20f28d34f8e46a29628810e9c613e5d2c787d8d7e4f4de17e92f",
+          "PHerc0846B-u077824.tifxyz.flags.tif": "0dcc9a2fa314bf2c263d62a6fb5205741c2704c214417d2e2529e13fd49ea332",
+          "PHerc0846B-u077824.tifxyz/x.tif": "fb32ead45279291860bc7846df6d35e30e0e743e3dfe7dbf8b26232c5f48d244",
+          "PHerc0846B-u077824.tifxyz/y.tif": "988fd6ad82206c832bb6b3c8e246843349f7577cbc6a069c5d6e5e4d4d0a57a5",
+          "PHerc0846B-u077824.tifxyz/z.tif": "f580f8ad964a860fd9f26ff6b3a347f66435cfbec68f05448218508cba92e5ee",
+          "PHerc0846B-u081920.tifxyz.flags.tif": "57adee31b8f2592b36010584587465340c14aada358f01a477209c640362a7d3",
+          "PHerc0846B-u081920.tifxyz/x.tif": "495994861bb15455209a87b96c7c3cefc25ca27e6aaed754105f8ca07513da60",
+          "PHerc0846B-u081920.tifxyz/y.tif": "1c26ddbb49fcb33843ab40ee3efad35dc595d8d279527bb8db89ca0570c6734f",
+          "PHerc0846B-u081920.tifxyz/z.tif": "7f1e7baeaccd72581b8356ea0288066e06a034f501ac9c50e332535d7adc2132",
+          "PHerc0846B-u086016.tifxyz.flags.tif": "69a7b018388c92f9a928c992b5ecf86ca87bd382b5780d5e665a03ab16cf6049",
+          "PHerc0846B-u086016.tifxyz/x.tif": "1bb5c57a1b2366364051fb5330eae6b439760aa8e120609e9a385c37b1564034",
+          "PHerc0846B-u086016.tifxyz/y.tif": "525c10af49a0768e7289dfa27c8f6aa00b09a99faa3f7a7f394e5dd5f167c179",
+          "PHerc0846B-u086016.tifxyz/z.tif": "3520bf2debc136ff30b378cac9b1e68f41a495f5992f0636f97e19a487ffaea7",
+          "PHerc0846B-u090112.tifxyz.flags.tif": "3b22bfd2d84ff57c2469bad515632a14be8879008eca96d8f42e920389f057b3",
+          "PHerc0846B-u090112.tifxyz/x.tif": "9bd7132f4e488509d75af62661035229df2ab462854dece8842f4bcaa8142762",
+          "PHerc0846B-u090112.tifxyz/y.tif": "b97914e15c38bf74684030b63ef0f42e0f5ebb51fd274c6158a07e7066c57330",
+          "PHerc0846B-u090112.tifxyz/z.tif": "858c579ea5c36116787959fc504c81dfce4d97cbc31453276748a70e6eef290f",
+          "PHerc0846B-u094208.tifxyz.flags.tif": "e025dbdd06631eb32055cc05a8cd857cce0e12c9f4282a75e6218faf6b1b1773",
+          "PHerc0846B-u094208.tifxyz/x.tif": "567bca9c468d9155b39d94fbd2e74f0e798eda71910d702a8783b7ada977f76b",
+          "PHerc0846B-u094208.tifxyz/y.tif": "4f61c2b79ab220b4a3964c4db3c36ba70abdf50559b93fafbcee5cfdd98ad299",
+          "PHerc0846B-u094208.tifxyz/z.tif": "811d5f9864719e8ecd51240456995fea052298f92d5340ebf6523ebd1f96f36f",
+          "PHerc0846B-u098304.tifxyz.flags.tif": "8570f2a6455ab374df7a0f692563ff078d3bf4479172b1bc4d52af880a6efef1",
+          "PHerc0846B-u098304.tifxyz/x.tif": "09002c208c2f5fc22ce42fee69d1d2ff32366b679f67d4a0cf9fcbb3589ea376",
+          "PHerc0846B-u098304.tifxyz/y.tif": "f30f823b5d5b594f64a653615630deef125d999ab36413e1314e2f00bb95c23b",
+          "PHerc0846B-u098304.tifxyz/z.tif": "b174d7749151d18282a79f41359a14ff00791476cd5b1eeb73ebc4cb7ed3e621",
+          "ct": "efa846880dbc6f54cfb64c7b74a55352e814e16aa23f7b96987e7ec6a5a7083c",
+          "ct_shape": [
+            1804,
+            101329
+          ],
+          "surface": "e6b56cfca9e8afffd24684bcd5b8b6ee58b00f76cc2c6b4e05e1dd183d806765"
+        },
+        "stages": [
+          "render"
+        ]
+      }
+    }
+  },
+  "strict_fresh_chain_passed": false,
+  "timings": {
+    "export_original_layout": 132.3140364580031,
+    "flatten": 567.8520170000265,
+    "solve": 232.7868810830114
+  },
+  "wsm_control": {
+    "ap97_sha256": "c3f88b277b368c0986fbe0d98ea8bee2b997671da8c0be1ce7c3d69a0b043dff",
+    "band_mae": 0.8560606060606061,
+    "capture": {
+      "active": 1,
+      "identity": {
+        "backend": "auto",
+        "device": "cpu",
+        "end": 23,
+        "format": "AP97-v1",
+        "grid": "d7834677999a36551f0a373e6b25377626014a7fcbc01c3629aa7ea49df9d391",
+        "weights": "f4a8747c12cf499ead3cb25ece58ee812b20f88eb102768046b8b601c720e0d9"
+      },
+      "manifest": "2c2ecd29015d75e235c78300103b5c9a9cc4c7b00266982823071ccfbd6dc7bf",
+      "receipt": "9171283c82dc6f6abf70635d5bb6924a30f3fd9d6aa23fba7ab3e58f1be5fd41",
+      "run": "four-grid-846b",
+      "tiles": 23
+    },
+    "device": "cpu",
+    "foreground_cells": 132,
+    "input": "846B tile 22 of zero-indexed schedule",
+    "phase_mae": 0.15429002
+  }
+}

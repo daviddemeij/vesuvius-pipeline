@@ -87,4 +87,4 @@ def restore846(source, reuse=False):
     )
     prepare()
     extract(source, INDEX846, 6963, reuse=reuse)
-    atomic("logs/restore.json", dict(index=INDEX846, saved_slabs=reuse))
+    atomic("logs/graph-input.json", dict(index=INDEX846, saved_slabs=reuse))
