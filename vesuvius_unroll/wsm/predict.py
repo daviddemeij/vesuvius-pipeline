@@ -1,0 +1,182 @@
+"""One ordered four-grid pass. AP97 is the only field the winding solver consumes."""
+from collections import deque, namedtuple
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+import hashlib
+import json
+import os
+import shutil
+import time
+
+import numpy as np
+from numcodecs import blosc
+
+from .. import plan, ct
+from ..io import require, sha, atomic
+from .archive import _save_phase_tile
+
+WSM = "f4a8747c12cf499ead3cb25ece58ee812b20f88eb102768046b8b601c720e0d9"
+EMA = "87584cb0c5aee205a051f784c213aa3e03e66691fc34f0609822911643fdeeba"
+Spec = namedtuple("Spec", "idx origin_zyx valid_shape_zyx")
+ROOT = Path("capture")
+
+
+def predictor(weights, backend, device, first):
+    import torch
+    from .vendor import model as atlas
+    from .vendor.checkpoint import load_atlas_checkpoint
+    from .kernels.graph import Replay, projections
+
+    torch.set_num_threads(1)
+    gpu = device == "cuda"
+    if gpu:
+        torch.set_float32_matmul_precision("high")
+        torch.backends.cuda.matmul.allow_tf32 = torch.backends.cudnn.allow_tf32 = True
+        require(torch.cuda.is_bf16_supported(), "WSM requires BF16 hardware")
+    else:
+        torch.set_num_threads(min(8, os.cpu_count() or 1))
+    net, meta = load_atlas_checkpoint(weights,torch.device(device))
+    require(net.ct_norm == 'zscore_nonzero' and net.pooled_phasor_grid, "Expected WSM v3 EMA")
+    def eager(batch):
+        x=torch.from_numpy(batch).to(device)
+        with torch.no_grad(), torch.autocast(device, dtype=torch.bfloat16, enabled=gpu):
+            out=net(x[:,None])
+        return {k:v.cpu().numpy() for k,v in projections((x>0).float(),out).items()}
+
+    info = dict(torch=str(torch.__version__), model=meta, device=torch.cuda.get_device_name() if gpu else 'cpu',
+                cuda=torch.version.cuda, cudnn=torch.backends.cudnn.version(), engine="eager")
+    if not gpu or backend=="eager" or len(first)!=4:
+        return eager, info
+    reference=eager(first)
+    def capture(name):
+        if name=="sm89":
+            from .kernels.wsm2 import capture as fast
+            graph=fast(net,atlas,first)
+            graph._copy=Replay._copy.__get__(graph)
+        else:
+            graph=Replay(net,atlas,first)
+        got=graph(first)
+        for k in reference:
+            require(got[k].tobytes()==reference[k].tobytes(), f"Graph calibration mismatch in {k}")
+        return graph
+    engines=[backend] if backend!='auto' else (
+        ['sm89','graph'] if torch.cuda.get_device_capability()==(8,9) and str(torch.__version__)=='2.5.1+cu124' else ['graph'])
+    for name in engines:
+        try:
+            graph=capture(name)
+            info.update(engine=name, calibrated_against="same-device eager", calibration_tiles=len(first))
+            return lambda x: graph(x) if len(x)==4 else eager(x), info
+        except (ValueError,RuntimeError) as err:
+            if backend!='auto': raise
+            print(f"Skipping {name}: {err}",flush=True)
+    return eager,info
+
+
+def read_batches(rows, etags, start, end, workers):
+    specs=[Spec(i,tuple(r[3:6]),tuple(r[6:9])) for i,r in enumerate(rows[start:end].tolist(),start)]
+    yield from ct.groups(ct.read_tiles(specs,etags,workers=workers,ahead=160))
+
+
+def threaded(batches):
+    """Overlap downloading, decoding and filling the next CPU batch with CUDA execution."""
+    with ThreadPoolExecutor(1) as pool:
+        future=pool.submit(next,batches,None)
+        while (item:=future.result()) is not None:
+            future=pool.submit(next,batches,None)
+            yield item
+
+
+def write(i,field,band,fg):
+    require(fg.any() and np.isfinite(field).all(), "Invalid phase")
+    path=ROOT/f"tiles/t{i:07d}.bin"
+    _save_phase_tile(path,field,band,fg)
+    return i,sha(path)
+
+
+def resume(identity,rows):
+    done=0
+    active=[]
+    previous=None
+    retired=0
+    if Path('bands/progress.json').exists():
+        retired=json.loads(Path('bands/progress.json').read_bytes())['next']
+    receipts=ROOT/'receipts'
+    receipts.mkdir(exist_ok=True)
+    for f in sorted(receipts.glob('*.json')):
+        doc=json.loads(f.read_bytes())
+        require(doc['identity']==identity and doc['start']==done and doc['previous']==previous,
+                'Checkpoint order, weights or scan changed')
+        for i,h in doc['active']:
+            path=ROOT/f'tiles/t{i:07d}.bin'
+            if not (rows[i,3]//2+96<=retired and not path.exists()):
+                require(sha(path)==h,f'Field mismatch {i}')
+            active.append(i)
+        done=doc['end']
+        previous=sha(f)
+    return done,active,previous
+
+
+def run(weights,backend="auto",device="cuda",limit=None,workers=24,rolling=False):
+    blosc.set_nthreads(1)
+    rows=plan.prepare()
+    digest=sha(weights)
+    require(digest in (WSM,EMA), "Unknown WSM checkpoint")
+    etags=json.loads(Path("plan/ct.json").read_bytes())
+    (ROOT/"tiles").mkdir(parents=True,exist_ok=True)
+    (ROOT/"verified").mkdir(exist_ok=True)
+    end=len(rows) if limit is None else limit
+    require(0<end<=len(rows), "Invalid tile count")
+    identity=dict(weights=digest,grid=sha('plan/tiles.npy'),device=device,backend=backend,end=end,format='AP97-v1')
+    start,active,previous=resume(identity,rows)
+    if (ROOT/"complete.json").exists():
+        require(json.loads((ROOT/'complete.json').read_bytes())['receipt']==previous and start==end,'Invalid final receipt')
+        return
+    tick=time.monotonic()
+    cursor=start
+    ready=[]
+    net=None
+    info={}
+    pending=deque()
+    def commit():
+        nonlocal start,previous,ready
+        while pending:ready.append(pending.popleft().result())
+        record=ROOT/f"receipts/{start:07d}.json"
+        atomic(record,dict(identity=identity,start=start,end=cursor,active=ready,previous=previous,runtime=info))
+        previous=sha(record)
+        active.extend(i for i,_ in ready)
+        progress=dict(last=cursor-1,done=cursor,active=len(active),elapsed=round(time.monotonic()-tick,2),
+                      free_gb=round(shutil.disk_usage(ROOT).free/1e9,1))
+        atomic(ROOT/'progress.json',progress)
+        print("WSM",progress,flush=True)
+        start=cursor
+        ready=[]
+    with ThreadPoolExecutor(5) as pool:
+        for spans,batch in threaded(read_batches(rows,etags,start,end,workers)):
+            if batch is not None:
+                if net is None:
+                    net,info=predictor(weights,backend,device,batch)
+                    print("Predictor", info,flush=True)
+                pred=net(batch)
+                j=0
+            for sp,occupied in spans:
+                require(cursor==sp.idx,"Changed tile order")
+                if occupied:
+                    while len(pending)>=16:ready.append(pending.popleft().result())
+                    pending.append(pool.submit(write,cursor,pred['phi_96'][j],pred['band_96_u8'][j],pred['fg_96'][j]))
+                    j+=1
+                cursor+=1
+            if cursor-start>=512 or cursor==end:
+                commit()
+                if rolling and cursor<end:
+                    while True:
+                        p=Path('bands/progress.json')
+                        z=json.loads(p.read_bytes())['next'] if p.exists() else 0
+                        if rows[cursor-1,3]//2 < z+384:break
+                        time.sleep(2)
+                require(shutil.disk_usage(ROOT).free>6*2**30,"Not enough scratch space")
+    require(cursor==end, "Incomplete capture")
+    if end==len(rows):
+        require(len(active)==262343, "Different nonempty CT count")
+    atomic(ROOT/'verified/manifest.json',dict(active_ids=active))
+    atomic(ROOT/'complete.json',dict(run="four-grid-846b",identity=identity,receipt=previous,tiles=end,
+                                    active=len(active),manifest=sha(ROOT/'verified/manifest.json')))
