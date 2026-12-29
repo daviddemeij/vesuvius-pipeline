@@ -26,7 +26,11 @@ def load_atlas_checkpoint(
         if ct_norm_override is not None
         else str(cfg.get("ct_norm", "zscore"))
     )
-    model = AtlasV9Model(
+    if device.type=="cpu":
+        from .cpu_model import AtlasV9Model as Network
+    else:
+        Network=AtlasV9Model
+    model = Network(
         init_backbone="none",
         pooled_phasor_grid=int(cfg.get("pooled_phasor_grid", 0)),
         pooled_phasor_max_turns=float(cfg.get("pooled_phasor_max_turns", 0.55)),

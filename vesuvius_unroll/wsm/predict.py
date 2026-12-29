@@ -37,6 +37,9 @@ def predictor(weights, backend, device, first):
         torch.set_num_threads(min(8, os.cpu_count() or 1))
     net, meta = load_atlas_checkpoint(weights,torch.device(device))
     require(net.ct_norm == 'zscore_nonzero' and net.pooled_phasor_grid, "Expected WSM v3 EMA")
+    if not gpu:
+        from .vendor.low_memory import enable_low_memory
+        enable_low_memory(net, self_check=False)
     def eager(batch):
         x=torch.from_numpy(batch).to(device)
         with torch.no_grad(), torch.autocast(device, dtype=torch.bfloat16, enabled=gpu):
@@ -46,6 +49,12 @@ def predictor(weights, backend, device, first):
     info = dict(torch=str(torch.__version__), model=meta, device=torch.cuda.get_device_name() if gpu else 'cpu',
                 cuda=torch.version.cuda, cudnn=torch.backends.cudnn.version(), engine="eager")
     if not gpu or backend=="eager" or len(first)!=4:
+        if not gpu:
+            info['engine']='low_memory'
+            def one_at_a_time(batch):
+                outputs=[eager(x[None]) for x in batch]
+                return {k:np.concatenate([a[k] for a in outputs]) for k in outputs[0]}
+            return one_at_a_time, info
         return eager, info
     reference=eager(first)
     def capture(name):
