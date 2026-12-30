@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "vesuvius-pipeline"
-version = "0.1.0"
+version = "0.2.0"
 description = "Four-grid WSM virtual unrolling and Reader V5"
 requires-python = ">=3.11"
 dependencies = ["numpy>=1.26,<2.4", "scipy>=1.12,<1.18", "numcodecs==0.16.5", "PyMaxflow==1.3.2", "requests>=2.31", "tifffile", "zstandard>=0.22"]
@@ -24,4 +24,4 @@ license-files = ["LICENSE", "THIRD_PARTY.md"]
 include = ["vesuvius_unroll*"]
 
 [tool.setuptools.package-data]
-vesuvius_unroll = ["benchmark/*.c", "scans/*.gz", "scans/*.md", "scans/*LICENSE", "scans/*.json", "geometry/*.cpp", "geometry/*.h", "geometry/bk/*", "wsm/kernels/*.cpp", "wsm/kernels/*.cu", "wsm/vendor/*LICENSE*", "wsm/vendor/THIRD_PARTY_NOTICES.md", "wsm/vendor/LICENSES/*", "ink/*.cpp", "ink/*.cu", "ink/*LICENSE*"]
+vesuvius_unroll = ["benchmark/*.c", "benchmark/*.cpp", "scans/*.gz", "scans/*.md", "scans/*LICENSE", "scans/*.json", "geometry/*.cpp", "geometry/*.h", "geometry/bk/*", "wsm/kernels/*.cpp", "wsm/kernels/*.cu", "wsm/vendor/*LICENSE*", "wsm/vendor/THIRD_PARTY_NOTICES.md", "wsm/vendor/LICENSES/*", "ink/*.cpp", "ink/*.cu", "ink/*LICENSE*"]

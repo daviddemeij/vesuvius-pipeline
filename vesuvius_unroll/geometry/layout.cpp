@@ -5,6 +5,10 @@
 #include <algorithm>
 #include <cstdio>
 #include <omp.h>
+#ifdef VESUVIUS_LDLT
+#include <Eigen/SparseCholesky>
+#include <stdexcept>
+#endif
 using namespace std;
 namespace {
 struct V {
@@ -40,6 +44,9 @@ struct Point {
  V normal()const{return V{float(nz),float(ny),float(nx)}.unit();}
 };
 struct Spring {int a,b;float w,phi,du,dv;};
+#ifdef VESUVIUS_LDLT
+#include "layout_ldlt.h"
+#endif
 struct Pixel {V p;float w;int8_t nz,ny,nx;uint8_t grade,conf,band,conflict,pad;};
 static_assert(sizeof(F)==48&&sizeof(Edge)==16&&sizeof(Point)==16&&sizeof(Pixel)==24);
 
@@ -100,7 +107,7 @@ extern "C" void normalize(F *f,int n){
  }
 }
 extern "C" int unfold(F *f,int n,const Edge *edges,int m,const int *turn,const float *theta,const uint8_t *grade,
-                      float lambda,int it,float *stats,int cycles,float stiffness){
+                      float lambda,int it,float *stats,int cycles,float stiffness) try {
  vector<Spring> springs;
  springs.reserve(m/2);
  for(int i=0;i<m;i++){
@@ -124,6 +131,9 @@ extern "C" int unfold(F *f,int n,const Edge *edges,int m,const int *turn,const f
   springs.push_back({a,b,w,phi,0,0});
  }
  stats[0]=fit(f,n,springs,0,stiffness,70);
+#ifdef VESUVIUS_LDLT
+ MetricFactor metric(n,springs,lambda);
+#endif
  vector<float> anchor(n);
  for(int i=0;i<n;i++)anchor[i]=f[i].alpha;
  for(int step=0;step<=cycles;step++){
@@ -157,8 +167,12 @@ extern "C" int unfold(F *f,int n,const Edge *edges,int m,const int *turn,const f
   s.du=tu*correction-(B.u0-A.u0);
   s.dv=tv*correction-(B.v0-A.v0);
  }
+#ifdef VESUVIUS_LDLT
+ metric.fit(f,springs);
+#else
  stats[1]=fit(f,n,springs,1,lambda,it);
  stats[2]=fit(f,n,springs,2,lambda,it);
+#endif
  }
  double before=0,after=0,weight=0;
  for(auto &s:springs){
@@ -168,10 +182,14 @@ extern "C" int unfold(F *f,int n,const Edge *edges,int m,const int *turn,const f
  }
  stats[3]=before/max(1.,weight);stats[4]=after/max(1.,weight);
  return springs.size();
+} catch (const std::exception& e) {
+ std::fprintf(stderr,"unfold: %s\n", e.what());
+ return -1;
 }
-extern "C" int splat(const F *f,const uint8_t *grade,int m,const Point *points,
+template<bool separate>
+int rasterize(const F *f,const uint8_t *grade,int m,const Point *points,
                      int rows,int cols,float v0,float u0,Pixel *image,float stride,float kernel,
-                     float blend_limit,float flag_limit){
+                     float blend_limit,float flag_limit,const int *slots){
  int dropped=0;
  for(int i=0;i<m;i++){
   const auto &p=points[i]; const F &a=f[p.id];
@@ -190,12 +208,34 @@ extern "C" int splat(const F *f,const uint8_t *grade,int m,const Point *points,
   for(int r=int(ceilf(y-kernel));r<=int(floorf(y+kernel));r++)
    for(int c=int(ceilf(x-kernel));c<=int(floorf(x+kernel));c++){
     if(r<0||r>=rows||c<0||c>=cols)continue;
+    int id=r*cols+c;
+    if constexpr(separate){
+     id=slots[id];
+     if(id<0)continue;
+    }
     float dx=c-x,dy=r-y,dr=(dx*dx+dy*dy)/(kernel*kernel);
     if(dr>=1.f)continue;
     float q=w*(1.f-dr)*(1.f-dr);
     if(q<.0025f)continue;
     V pos=p.pos()+du*(dx*stride)+dv*(dy*stride);
-    auto &pix=image[size_t(r)*cols+c];
+    if constexpr(separate){
+     // Keep up to four local modes, never average across a layer gap.
+     int pick=-1;
+     float best=5.f;
+     for(int j=0;j<4;++j){
+      const auto &candidate=image[4*id+j];
+      if(candidate.w==0){
+       if(pick<0)pick=j;
+       break;
+      }
+      float dist=(pos-candidate.p).length();
+      if(dist<best){best=dist;pick=j;}
+     }
+     if(pick<0)continue;
+     id=4*id+pick;
+    }
+    auto &pix=image[id];
+    if constexpr(!separate){
     // The first conflict under the conservative rule precedes any difference
     // in the running average. Retain it even when rendering the wider fit.
     float delta=pix.w>0?(pix.p-pos).length():0;
@@ -204,6 +244,7 @@ extern "C" int splat(const F *f,const uint8_t *grade,int m,const Point *points,
     if(delta>blend_limit){
      if(pix.w>=q)continue;
      pix.w=0;
+    }
     }
     float t=q/(q+pix.w);
     pix.p=pix.p*(1-t)+pos*t;
@@ -216,6 +257,18 @@ extern "C" int splat(const F *f,const uint8_t *grade,int m,const Point *points,
  }
  return dropped;
 }
+extern "C" int splat(const F *f,const uint8_t *grade,int m,const Point *points,
+                     int rows,int cols,float v0,float u0,Pixel *image,float stride,float kernel,
+                     float blend_limit,float flag_limit){
+ return rasterize<false>(f,grade,m,points,rows,cols,v0,u0,image,stride,kernel,
+                          blend_limit,flag_limit,nullptr);
+}
+extern "C" int trace_candidates(const F *f,const uint8_t *grade,int m,const Point *points,
+                     int rows,int cols,float v0,float u0,Pixel *image,const int *slots,float kernel){
+ return rasterize<true>(f,grade,m,points,rows,cols,v0,u0,image,4.f,kernel,0.f,0.f,slots);
+}
+#include "trace.h"
+
 // Short gaps are plausible bridges only if the two ends are geometrically
 // compatible. Longer jumps and overlapping claims stay explicitly unresolved.
 extern "C" int bridge(Pixel *image,int rows,int cols,int span,float stride){

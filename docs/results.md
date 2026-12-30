@@ -1,5 +1,7 @@
 # Reproduction results
 
+> These measurements describe the original pipeline. See [current defaults and whole-scroll results](performance.md) for the faster solver and final surface fit.
+
 29 December 2026 · Apple M5, 32 GB · CPU geometry in an isolated Python 3.11 environment. No new GPU allocation. Reference digests and raw measurement summaries are in [evidence](evidence/). Elapsed times include competing work on the Mac. The commands in [the replay guide](replay.md) separate stored inputs from new computation.
 
 For the paired slab timings and geometry diagnostics, see the [comparison with Forrest’s max](max.md).

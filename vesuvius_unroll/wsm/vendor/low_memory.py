@@ -318,11 +318,11 @@ class _Results:
     """What the decoder gives to the heads: two finished heads, and the full-resolution map for the phasor head."""
 
     band: torch.Tensor
-    Q: torch.Tensor
+    Q: torch.Tensor | None
     feat: torch.Tensor
 
 
-def _decoder(dec, heads, store, ct_std, tokens, skips, *, use_ckpt: bool = False, phase_only: bool = False):
+def _decoder(dec, heads, store, ct_std, tokens, skips, *, use_ckpt: bool = False, phase_only: bool = False, ap97_only: bool = False):
     """`CleanTrilinearDecoder.forward`. It also runs the band, orientation, and phase heads, and returns their results
     in place of the maps. `heads` holds the original `forward` of these heads, and the layers of the orientation head.
     The full-resolution map waits in the type `store`."""
@@ -349,6 +349,9 @@ def _decoder(dec, heads, store, ct_std, tokens, skips, *, use_ckpt: bool = False
     y = _stage(up, skip_0, dec.skip0_proj, dec.block_192, store)
     del up
     depth, step, full = y.shape[2], _step(64, y), lambda a, b: y[:, :, a:b].float()
+    if ap97_only:
+        band = _join(lambda a, b: heads["band"](full(a, b)), depth, step)
+        return *phases, _Results(band, None, y)
     q = heads["Q"]
     hidden = _conv_norm_silu(q[0], q[1], full, depth, step, store)  # also checks the last write to `y`
 

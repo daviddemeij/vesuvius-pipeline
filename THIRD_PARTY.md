@@ -8,13 +8,15 @@ The [MIT license](LICENSE) covers David de Meij’s original code. Keep the foll
 
 ## Sources
 
+The default direct layout solver uses locally installed Eigen headers with `EIGEN_MPL2_ONLY`. The timing run used Eigen 5.0.1. The repository contains no Eigen source or compiled binaries.
+
 | Component | Origin and local changes |
 |---|---|
 | GPU WSM | [Villa](https://github.com/ScrollPrize/villa/tree/4aedfb25892acd8f2b662b6e6d50cc845df5335c) at `4aedfb25892acd8f2b662b6e6d50cc845df5335c`, with local normalization, attention, inference, AP97 and Torch compatibility modifications. [Villa notice](vesuvius_unroll/wsm/vendor/VILLA-LICENSE) and [DINOvol notice](vesuvius_unroll/wsm/vendor/DINOVOL-LICENSE). |
 | Low-memory CPU WSM | Villa base `583a11aa0c5ccdb2b9bc2a772b2a6bb52c100519`, [PR 3203](https://github.com/ScrollPrize/villa/pull/3203) at `cb1739c32c8e55f85a5c918265bfb3182d6f5a2e` and [PR 3199](https://github.com/ScrollPrize/villa/pull/3199) at `9895860a4dfcbd749785cc1b46444549bd91de51`. Adapted for local loading and one tile at a time. |
-| Integer winding solver | Dynamic cut wrappers around Boykov and Kolmogorov MAXFLOW 3.04. [Source notice](vesuvius_unroll/geometry/bk/README.TXT) and [GPL](vesuvius_unroll/geometry/bk/GPL.TXT). PyMaxflow 1.3.2 supplies the reference solver. |
+| Integer winding solver | Dynamic cuts use Boykov and Kolmogorov MAXFLOW 3.04. The bundled GPL sources use 32-bit adjacency indices for 16-byte residual arcs with integer capacities. [Source notice](vesuvius_unroll/geometry/bk/README.TXT) and [GPL](vesuvius_unroll/geometry/bk/GPL.TXT). PyMaxflow 1.3.2 supplies the reference solver. |
 | Reader V5 | [Domenico Russo](https://github.com/DomRusso2/reader-v5/tree/6b9b3d21120c688786dc6e27746963b84d508aae), `6b9b3d21120c688786dc6e27746963b84d508aae`. [MIT notice](vesuvius_unroll/ink/READER-LICENSE). The inference scheduler, scan sampling and assembly are local adaptations. |
-| Geometry | Independent implementation informed by [Forrest's public method notes](https://dl.ash2txt.org/community-uploads/forrest/volcomp/PHercParis3/segments/max-unroll-20261226/METHODS.txt). His [PHerc1667 surface](https://dl.ash2txt.org/community-uploads/forrest/volcomp/PHerc1667/segments/max-unroll-20261227/) is a scoring reference. No matching claim about private implementation details. |
+| Geometry | Independent implementation informed by [Forrest's public method notes](https://dl.ash2txt.org/community-uploads/forrest/volcomp/PHercParis3/segments/max-unroll-20261226/METHODS.txt). His [PHerc1667 surface](https://dl.ash2txt.org/community-uploads/forrest/volcomp/PHerc1667/segments/max-unroll-20261227/) is a scoring reference. The symmetric distortion penalty and crease handling draw on [flatxyz](https://github.com/BeckettPorter/flatxyz). The C++ implementation is local and requires no flatxyz binary or source. |
 | Release | [PHerc0846B 846b-20261229](https://github.com/daviddemeij/pherc0846b-unrolled/releases/tag/846b-20261229) supplies the frozen export reference and original surface conventions. [Masked scan](https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0846B/volumes/20250804142305-9.362um-1.2m-113keV-masked.zarr/0/.zarray) in the Vesuvius Challenge open dataset. |
 
 ## Immutable model inputs

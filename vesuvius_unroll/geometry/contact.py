@@ -1,4 +1,4 @@
-"""1667 experimental fit. Geometry is frozen before computing any reference scores."""
+"""Ordered fit for PHerc1667 and consistency checks for both scan layouts."""
 
 import ctypes as C
 import json
@@ -10,6 +10,7 @@ from pathlib import Path
 import numpy as np
 from scipy.ndimage import gaussian_filter
 
+from .. import plan
 from ..io import atomic, require, sha
 from . import layout
 from .build import ptr
@@ -104,15 +105,103 @@ def test(p, observed, contested):
     return candidate
 
 
-def measure(
-    p,
-    n,
-    seen,
-    priority=None,
-    return_field=False,
-    taper=False,
-    volume=(9269, 3808, 3808),
-):
+def trace_choices(image, observed, edge, candidates, volume=plan.A.volume):
+    """Choose one measured branch per disputed pixel, or leave it unresolved."""
+    h, w = image.shape
+    cells = np.flatnonzero((image["conflict"] != 0) & ~observed).astype("i4")
+    require(
+        image.dtype == layout.PIX
+        and image.flags.c_contiguous
+        and observed.dtype == edge.dtype == np.bool_
+        and observed.shape == edge.shape == image.shape
+        and observed.flags.c_contiguous
+        and edge.flags.c_contiguous
+        and w > 2
+        and h * w <= 224_000_000
+        and len(volume) == 3
+        and all(0 < n <= 16384 for n in volume),
+        "Invalid trace raster",
+    )
+    slots = np.full((h, w), -1, "i4")
+    slots.flat[cells] = np.arange(len(cells), dtype="i4")
+    options = candidates(slots, len(cells))
+    require(
+        options.shape == (len(cells), 4)
+        and options.flags.c_contiguous
+        and options.dtype == layout.PIX,
+        "Invalid candidate buffer",
+    )
+    pick = np.full(len(cells), -1, "i1")
+    count = layout.lib.trace_sheet(
+        h,
+        w,
+        ptr(image),
+        ptr(observed),
+        ptr(edge),
+        len(cells),
+        ptr(options),
+        ptr(slots),
+        ptr(cells),
+        ptr(pick),
+        *map(int, volume),
+    )
+    use = np.flatnonzero(pick >= 0)
+    require(count == len(use) and (pick < 4).all(), "Invalid sheet traversal")
+    return cells[use], options[use, pick[use]]
+
+
+def branches(image, observed, edge, root, frame, grade, uv0, kernel, volume):
+    u0, v0 = uv0
+
+    def gather(slots, count):
+        candidates = np.zeros((count, 4), dtype=layout.PIX)
+        if count:
+            for points in layout.point_files(root):
+                dropped = layout.lib.trace_candidates(
+                    ptr(frame),
+                    ptr(grade),
+                    len(points),
+                    ptr(points),
+                    *image.shape,
+                    C.c_float(v0),
+                    C.c_float(u0),
+                    ptr(candidates),
+                    ptr(slots),
+                    C.c_float(kernel),
+                )
+                require(dropped == 0, "Candidate outside flattened sheet")
+        return candidates
+
+    return trace_choices(image, observed, edge, gather, volume)
+
+
+def trace_sheet(folder, image, p, normal, seen, chosen, edge):
+    spec = json.loads((folder / "layout.json").read_bytes())
+    frame = np.load(folder / "basis.npy", mmap_mode="r")
+    grade = np.load("turns/grade.npy", mmap_mode="r")
+    # Previously resolved points can veto a discontinuity. They cannot
+    # serve as the trusted starting point for a new path.
+    cells, values = branches(
+        image,
+        (seen >= 2) | chosen,
+        edge | chosen,
+        Path("bands"),
+        frame,
+        grade,
+        spec["uv0"],
+        1.35,
+        plan.A.volume,
+    )
+    ij = np.unravel_index(cells, image.shape)
+    for name in ("pos", "normal", "weight", "conf", "band"):
+        image[name][ij] = values[name]
+    p[ij] = np.rint(values["pos"] * 8).astype("u2")
+    normal[ij] = values["normal"]
+    chosen[ij] = True
+    return cells
+
+
+def native_contact():
     src = Path(__file__).with_suffix(".cpp")
     so = src.with_name("native_contact.so")
     if not so.exists() or so.stat().st_mtime < src.stat().st_mtime:
@@ -144,7 +233,19 @@ def measure(
             check=True,
         )
         Path(str(so) + ".tmp").replace(so)
-    lib = C.CDLL(str(so.resolve()))
+    return C.CDLL(str(so.resolve()))
+
+
+def measure(
+    p,
+    n,
+    seen,
+    priority=None,
+    return_field=False,
+    taper=False,
+    volume=(9269, 3808, 3808),
+):
+    lib = native_contact()
     require(
         p.shape == n.shape == (*seen.shape, 3)
         and p.dtype == np.uint16
@@ -232,7 +333,83 @@ def outside_scan(xyz, grade, volume):
     return (grade > 0) & outside
 
 
-def ordered(dest=Path("ordered")):
+CALIBRATION_1667 = (1.016, 1.013)
+BALANCED = ("ldlt-balanced", "ldlt-traced")
+CALIBRATED = ("ldlt-calibrated", *BALANCED)
+TRACE = "boundary-trace-1667-v1"
+TRACE846 = plan.TRACE846
+BALANCE = "robust-spacing-1667-v1"
+
+
+def balance(p, normal, seen, local, volume):
+    """Regularize gaps between neighboring turns before final conflicts and bridges."""
+    on_b = tuple(volume) == plan.B.volume
+    cap = 3 if on_b else 10
+    require(
+        p.shape == normal.shape == local.shape == (*seen.shape, 3)
+        and p.dtype == local.dtype == np.uint16
+        and normal.dtype == np.int8
+        and p.ndim == 3
+        and len(volume) == 3
+        and (not on_b or local is p)
+        and all(isinstance(s, int) and 0 < s <= 13926 for s in volume),
+        "Invalid spacing inputs",
+    )
+    valid = np.ascontiguousarray((seen >= 2) & ~outside_scan(p, seen, volume))
+    out = local.copy(order="C")
+    p = np.ascontiguousarray(p)
+    normal = np.ascontiguousarray(normal)
+    rc = native_contact().balance_scan(
+        ptr(p), ptr(normal), ptr(valid), *seen.shape, *volume, ptr(out), int(on_b)
+    )
+    require(rc == 0, "Invalid spacing grid")
+    moved = 0
+    for offset in range(0, len(p), 64):
+        sl = slice(offset, offset + 64)
+        d = out[sl].astype("i4") - p[sl]
+        require(np.max(np.abs(d), initial=0) <= cap, "Spacing adjustment outside cap")
+        norm2 = np.einsum("ijk,ijk->ij", d, d)
+        require(norm2.max(initial=0) <= cap * cap, "Spacing displacement limit")
+        moved += int(np.count_nonzero(norm2))
+    return out, moved
+
+
+def outside_contact(p, grade, edge, volume, direct):
+    """Prevent any splat, including a contested one, from overrunning the contact halo."""
+    far = np.zeros_like(edge)
+    for axis, size in enumerate(volume):
+        far |= p[..., axis] >= 4 * (size + 5)
+    far &= grade > 0
+    if direct:
+        far |= edge & outside_scan(p, grade, volume)
+    return far
+
+
+def check_fit(spec, fit):
+    desired = "cg" if fit == "release" else "ldlt"
+    on_b = tuple(spec.get("volume_zyx", ())) == plan.B.volume
+    expected_trace = TRACE846 if on_b else TRACE
+    spacing = BALANCE if not on_b and fit in BALANCED else None
+    stretch = list(CALIBRATION_1667) if not on_b and fit in CALIBRATED else None
+    if fit == "ldlt-relaxed":
+        if not on_b or not plan.relaxed_846(spec):
+            raise ValueError("Expected the relaxed PHerc0846B fit")
+        stretch = list(plan.CALIBRATION_846)
+        spacing = plan.BALANCE846
+    traced = fit in ("ldlt-traced", "ldlt-relaxed")
+    if (
+        spec.get("metric_solver", "cg") != desired
+        or spec.get("stretch_uv") != stretch
+        or spec.get("spacing_fit") != spacing
+        or (on_b and fit in ("ldlt-balanced", "ldlt-calibrated"))
+        or spec.get("trace_fit") != (expected_trace if traced else None)
+    ):
+        raise ValueError(
+            "Different layout fit already present. Use a fresh work directory."
+        )
+
+
+def ordered(dest=Path("ordered"), *, fit="release"):
     base = Path("relaxed")
     primary, outer = 1.35, 2.0
     limit = 2.5
@@ -240,6 +417,8 @@ def ordered(dest=Path("ordered")):
     voxel_um = 9.596
     if tuple(json.loads(Path("plan/plan.json").read_bytes())["volume"]) != volume:
         raise ValueError("This benchmark requires PHerc1667")
+    if fit not in ("release", "ldlt-traced"):
+        raise ValueError("Unknown PHerc1667 layout fit")
     if not (base / "layout.json").exists():
         layout.run(
             screen=0.000002,
@@ -249,13 +428,37 @@ def ordered(dest=Path("ordered")):
             axial=True,
             conflict_cells=8.0,
             dest=base,
+            direct=fit != "release",
+            basis_only=fit != "release",
+            stretch=CALIBRATION_1667 if fit in CALIBRATED else None,
         )
     spec = json.loads((base / "layout.json").read_text())
+    # Both variants start from the same unmodified calibrated basis.
+    check_fit(spec, "ldlt-calibrated" if fit in BALANCED else fit)
     require(spec["axial_distance"] and spec["pitch_cells"] == 4.0, "Unexpected layout")
     img, edge = adaptive(base, primary, outer)
     p, n, seen = split(img)
+    # Keep the release halo for its exact replay. The native contact grid
+    # rejects coordinates at or beyond the extra five voxels. All paths
+    # still clip to the actual volume after displacement and bridging.
+    outside = outside_contact(p, img["grade"], edge, volume, fit != "release")
+    rejected_endpoints = int(outside.sum())
+    img[outside] = np.zeros(1, layout.PIX)[0]
+    seen[outside] = 0
+    edge[outside] = False
+    del outside
     orig = img["conflict"].copy()
     chosen = test(p.astype("f4") * 0.25 + 0.5, seen >= 2, orig > 0)
+    traced = None
+    if fit == "ldlt-traced":
+        ids = trace_sheet(base, img, p, n, seen, chosen, edge)
+        traced = np.zeros_like(chosen)
+        traced.flat[ids] = True
+        spec.update(
+            trace_fit=TRACE,
+            trace_source=sha(Path(__file__).with_name("trace.h")),
+            trace_raster=sha(Path(__file__).with_name("layout.cpp")),
+        )
     img["conflict"][chosen] = 0
     img["grade"][chosen] = 2
     seen[chosen] = 2
@@ -280,6 +483,11 @@ def ordered(dest=Path("ordered")):
     priority = np.rint(np.clip(neighborhood, 0, 1) * 190).astype("u1") + priority // 4
     del neighborhood
     q, changed = adjust(p, n, seen, f, limit=limit)
+    if fit in BALANCED:
+        q, changed = balance(p, n, seen, q, volume)
+        spec.update(
+            spacing_fit=BALANCE, spacing_source=sha(Path(__file__).with_suffix(".cpp"))
+        )
     delta = (q.astype("i4") - p).astype("i1")
     del p, f
     after, field, flags = measure(q, n, seen, priority, True, volume=volume)
@@ -301,6 +509,8 @@ def ordered(dest=Path("ordered")):
         basis=sha(base / "basis.npy"),
     )
     excluded = 0
+    if rejected_endpoints:
+        report["outside_contact"] = rejected_endpoints
     shutil.copyfile(base / "profile.npz", dest / "profile.npz")
     img["conflict"] |= flags
     img["pad"] |= flags
@@ -316,6 +526,8 @@ def ordered(dest=Path("ordered")):
         c[outside] = np.zeros(1, layout.PIX)[0]
         for field in (edge, flags, delta, chosen):
             field[:, cols][outside] = 0
+        if traced is not None:
+            traced[:, cols][outside] = False
         xyz[c["grade"] == 0] = 65535
         np.savez_compressed(
             dest / name,
@@ -331,11 +543,17 @@ def ordered(dest=Path("ordered")):
             prior_two=orig[:, cols],
             displacement=delta[:, cols],
             resolved=chosen[:, cols],
+            **({"traced": traced[:, cols]} if traced is not None else {}),
         )
     report.update(
         outside_scan=excluded, suspect=int(flags.sum()), extended=int(edge.sum())
     )
+    if traced is not None:
+        report["traced"] = int(traced.sum())
+        report["traced_unflagged"] = int((traced & (flags == 0)).sum())
     atomic(dest / "contact.json", report)
+    if spec.pop("basis_only", False):
+        spec.update(conflict_cells=8.0, strict_cells=4.5, dropped=0)
     spec.update(
         volume_zyx=list(volume),
         voxel_um=voxel_um,

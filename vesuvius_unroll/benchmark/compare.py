@@ -1,4 +1,4 @@
-"""Blind geometry scores in PHerc1667 level-2 scan voxels. No ink inputs."""
+"""Geometry scores in working scan voxels. The public comparison uses PHerc1667 level 2."""
 
 import argparse
 import ctypes
@@ -9,6 +9,7 @@ from pathlib import Path
 import numpy as np
 from scipy.spatial import cKDTree
 
+from .. import plan
 from ..io import atomic, require, sha
 
 PINS = {
@@ -73,17 +74,16 @@ def reference(public):
 
 
 class Coverage:
-    def __init__(self):
+    def __init__(self, volume=plan.A.volume):
         self.bins = {
-            s: np.zeros(tuple((d + s - 1) // s for d in (9269, 3808, 3808)), bool)
-            for s in (16, 32)
+            s: np.zeros(tuple((d + s - 1) // s for d in volume), bool) for s in (16, 32)
         }
         self.n = self.excess = self.square = self.pairs = self.clean = 0
         self.area = 0.0
         self.prev = None
 
     def add(self, p, g, axis):
-        # p uses native L0; g accepts one known surface per output pixel.
+        # p uses the working scan level. g accepts one measured surface per pixel.
         self.n += int(g.sum())
         points = np.rint(p[g]).astype("i4")
         for s, b in self.bins.items():
@@ -219,15 +219,16 @@ def measure(p, visible):
     return out
 
 
-def score(p, ok):
-    stats = Coverage()
+def shape_score(p, ok, scan):
+    """Measure the full surface in this scan's voxel frame without building a 3D tree."""
+    stats = Coverage(scan.volume)
     for col in range(0, p.shape[1], 512):
         stats.add(p[:, col : col + 512], ok[:, col : col + 512], 1)
     result = dict(
         measured=stats.n,
         quads=stats.square,
         regular=stats.clean,
-        regular_cm2=stats.area * (9.596 / 10000) ** 2,
+        regular_cm2=stats.area * (scan.pitch / 10000) ** 2,
         edge_above_2=stats.excess / max(1, stats.pairs),
         cubes={str(k): int(mask.sum()) for k, mask in stats.bins.items()},
     )
@@ -235,7 +236,17 @@ def score(p, ok):
     result["runs"] = uninterrupted(p, ok)
     result["distortion"] = measure(p, ok)
     print("runs", result["runs"], flush=True)
-    result["proximity"] = exhaustive(p, ok)
+    return result
+
+
+def score(p, ok, *, native=False):
+    result = shape_score(p, ok, plan.A)
+    if native:
+        from .proximity import exhaustive as indexed
+
+        result["proximity"] = indexed(p, ok)
+    else:
+        result["proximity"] = exhaustive(p, ok)
     return result
 
 
@@ -248,6 +259,11 @@ def main():
         "--layout", type=Path, help="If omitted, score Forrest's own sheet"
     )
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument(
+        "--native-proximity",
+        action="store_true",
+        help="Use the C++ grid index for the full proximity check",
+    )
     args = parser.parse_args()
     require(not args.out.exists(), "Use a new report path")
     coords, maps = reference(args.reference)
@@ -255,7 +271,7 @@ def main():
     coords -= 0.5
     solid = (maps["g"] >= 2) & (maps["two"] == 0)
     if args.layout is None:
-        result = score(coords, solid)
+        result = score(coords, solid, native=args.native_proximity)
     else:
         folder = args.layout
         eligible = (
@@ -265,7 +281,7 @@ def main():
         grade = maps["g"][::4, ::4][eligible[::4, ::4]]
         del maps, eligible
         pts, ok = data(folder)
-        result = score(pts, ok)
+        result = score(pts, ok, native=args.native_proximity)
         result["layout"] = {
             n: sha(folder / n)
             for n in json.loads((folder / "layout.json").read_bytes())["chunks"]

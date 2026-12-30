@@ -196,6 +196,33 @@ class Workspace(unittest.TestCase):
         p[0, -1] = p[0, 0]
         self.assertEqual(exhaustive(p, m)["distances"]["6"]["n"], 2)
 
+    def test_native_proximity(self):
+        from vesuvius_unroll.benchmark import compare, proximity
+
+        rng = np.random.default_rng(846)
+        for h, w in ((1, 200), (128, 28), (77, 165)):
+            p = rng.integers(-15, 650, (h, w, 3)).astype("f4") / 4
+            mask = rng.random((h, w)) > 0.2
+            for selection in (mask, ~mask, mask & False):
+                view = p[:, ::-1]
+                self.assertEqual(
+                    proximity.exhaustive(view, selection),
+                    compare.exhaustive(view, selection),
+                )
+        p = np.zeros((6, 51, 3), "f4")
+        p[:, :, 0] = np.arange(6)[:, None] * 16
+        p[:, -1, 2] = [5, 5.25, 6, 6.25, 10, 10.25]
+        mask = np.zeros(p.shape[:2], bool)
+        mask[:, [0, -1]] = True
+        native = proximity.exhaustive(p, mask)
+        self.assertEqual(native, compare.exhaustive(p, mask))
+        self.assertEqual(
+            [native["distances"][d]["n"] for d in ("5", "6", "10")], [2, 6, 10]
+        )
+        p[0, 0, 0] = np.nan
+        with self.assertRaises(ValueError):
+            proximity.exhaustive(p, mask)
+
     def test_npz_equivalence(self):
         a, b = np.arange(4), np.zeros(1, "f4")
         np.savez("x.npz", a=a, b=b)
@@ -238,6 +265,91 @@ class Workspace(unittest.TestCase):
             unpack(envelope(name, "bad"), 0, 16, False)
         unpack(envelope(name, digest), 0, 16, False)
         self.assertEqual(Path(name).read_bytes(), raw)
+
+    def test_direct_plane_replay(self):
+        from numcodecs import blosc
+        from vesuvius_unroll import compact
+        from vesuvius_unroll.geometry import layout, solve
+        from vesuvius_unroll.geometry.build import NODE, EDGE, POINT
+
+        h = 32
+        raw = {}
+        for i, k in enumerate(compact.member_names(0, h)):
+            nodes = np.zeros(2, dtype=NODE)
+            nodes["zyx"] = [[1 + i * 16, 3, 4], [1 + i * 16, 5, 6]]
+            edges = np.array([(i * 2, i * 2 + 1, 0, 1.0)], dtype=EDGE)
+            points = np.zeros(1, POINT)
+            points["id"] = i * 2
+            raw[k] = (
+                np.array([i * 2, 2, 1, 1], "<i8").tobytes()
+                + nodes.tobytes()
+                + edges.tobytes()
+                + points.tobytes()
+            )
+
+        def packet(items, compressed):
+            payload = []
+            index = {}
+            for name, body in items.items():
+                buf = (
+                    blosc.compress(body, typesize=16, clevel=3, shuffle=1, cname=b"zstd")
+                    if compressed
+                    else body
+                )
+                index[name] = [len(buf), hashlib.sha256(body).hexdigest()]
+                payload.append(buf)
+            return json.dumps(index).encode() + b"\n" + b"".join(payload)
+
+        folder = Path("packets")
+        folder.mkdir()
+        entries = {}
+        for f, z, data in (
+            ("planes", 0, packet(raw, True)),
+            (
+                "solutions",
+                -1,
+                packet({k: b"{}" for k in compact.member_names(-1, h)}, False),
+            ),
+        ):
+            (folder / f).write_bytes(data)
+            entries[f] = [z, len(data), sha(folder / f)]
+        atomic(folder / "index.json", entries)
+        digest = sha(folder / "index.json")
+        with patch.multiple(compact, INDEX846=digest, HEIGHT=h, TOTALS=(4, 2, 2)):
+            compact.link846(folder.resolve(), False)
+            root = Path("bands")
+            self.assertFalse(any(root.glob("*.bin")))
+            self.assertFalse(Path("early").exists())
+            self.assertEqual([x for x, _ in compact.planes(root)], list(raw.values()))
+            self.assertEqual([p["id"].item() for p in layout.point_files(root)], [0, 2])
+            expanded = Path("expanded")
+            expanded.mkdir()
+            for path, body in raw.items():
+                (expanded / Path(path).name).write_bytes(body)
+            sol = []
+            for source, dest in [(root, Path("a")), (expanded, Path("b"))]:
+                dest.mkdir()
+                sol.append(
+                    solve.assemble(
+                        source, dest, np.array([[0, 1, 2], [32, 1, 2]]), (h, 8, 8)
+                    )
+                )
+            for a, b in zip(*sol, strict=True):
+                np.testing.assert_array_equal(a, b)
+            with self.assertRaises(ValueError):
+                compact.link846(folder.resolve(), False)
+            packed = root / "packed.json"
+            original = packed.read_bytes()
+            info = json.loads(original)
+            info["headers"][0][3] = 0
+            info["headers"][1][3] = 2
+            atomic(packed, info)
+            with self.assertRaisesRegex(ValueError, "Plane changed"):
+                list(compact.planes(root))
+            packed.write_bytes(original)
+            (folder / "planes").write_bytes(b"damaged")
+            with self.assertRaises(ValueError):
+                list(layout.point_files(root))
 
     def test_reject_partial_archive(self):
         from vesuvius_unroll.verify import verify

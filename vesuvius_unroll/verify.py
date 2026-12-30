@@ -97,9 +97,15 @@ def verify(stage=None, ink=False):
                 nodes=20265585, edges=81251709, points=286296807, active=262343
             ).items():
                 check(k, bands[k], v)
-            paths = sorted(Path("bands").glob("b?????.bin"))
-            check("planes", len(paths), 436)
-            check("graph", roll(sha(f) for f in paths), ref["bands"])
+            root = Path("bands")
+            if (root / "packed.json").exists():
+                from .compact import planes
+
+                digests = [pin for _, pin in planes(root)]
+            else:
+                digests = [sha(f) for f in sorted(root.glob("b?????.bin"))]
+            check("planes", len(digests), 436)
+            check("graph", roll(digests), ref["bands"])
         elif s == "solve":
             meta = read("turns/complete.json")
             check("main_range", meta["main_range"], [30, 111])

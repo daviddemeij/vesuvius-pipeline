@@ -1,7 +1,13 @@
 """Export the recovered surface in native and corrected viewer coordinates."""
 
+import ctypes as C
+from functools import lru_cache
 import io
 import json
+import os
+import subprocess
+import sys
+import tempfile
 import zipfile
 from pathlib import Path
 
@@ -51,21 +57,99 @@ def lattice(folder, box):
             with np.load(
                 io.BytesIO(archive.read(f"surface/map-{x:06}.npz")), allow_pickle=False
             ) as data:
-                l, r = max(x0, x), min(u + w + 1, x + STRIPE, W)
+                left, right = max(x0, x), min(u + w + 1, x + STRIPE, W)
                 t, b = max(0, y0), min(H, y0 + h + 2)
                 for k in DTYPE.names:
-                    grid[k][t - y0 : b - y0, l - x0 : r - x0] = data[k][
-                        t:b, l - x : r - x
+                    grid[k][t - y0 : b - y0, left - x0 : right - x0] = data[k][
+                        t:b, left - x : right - x
                     ]
     return grid
 
 
-def project(grid, x, y):
-    """Sample at zero-based source lattice indices after the local metric warp.
+@lru_cache(maxsize=1)
+def _center_kernel():
+    """Load once per process. Standalone exports can also run without a compiler."""
+    src = Path(__file__).with_name("geometry") / "project.cpp"
+    try:
+        with tempfile.TemporaryDirectory() as work:
+            lib = Path(work) / "project.so"
+            compiler = [
+                os.environ.get("CXX", "c++"),
+                "-std=c++17",
+                "-O3",
+                "-fno-fast-math",
+                "-ffp-contract=off",
+                "-shared",
+                "-fPIC",
+            ]
+            omp = (
+                ["-fopenmp"]
+                if sys.platform != "darwin"
+                else [
+                    "-Xpreprocessor",
+                    "-fopenmp",
+                    "-I/opt/homebrew/opt/libomp/include",
+                    "-L/opt/homebrew/opt/libomp/lib",
+                    "-Wl,-rpath,/opt/homebrew/opt/libomp/lib",
+                    "-lomp",
+                ]
+            )
+            target = [str(src), "-o", str(lib)]
+            if subprocess.run(
+                [*compiler, *omp, *target], capture_output=True
+            ).returncode:
+                subprocess.run([*compiler, *target], check=True, capture_output=True)
+            fn = C.CDLL(str(lib)).project_centers
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    ptr = C.c_void_p
+    fn.argtypes = [ptr, C.c_int64, C.c_int64, C.c_int, ptr, ptr, ptr, ptr]
+    fn.restype = C.c_int
+    return fn
 
-    x,y are array vectors with one cell of halo. Integer indices are centers.
+
+def project(grid, x, y):
+    """Sample the warped lattice, with a one-cell halo and integer centers.
+
     Returns scan ZYX and unit normals, with NaN where support is inadequate.
+    Integer center arrays use native code when available. Floating coordinates
+    and other layouts retain the NumPy reference implementation.
     """
+    if (
+        isinstance(x, np.ndarray)
+        and isinstance(y, np.ndarray)
+        and x.shape == y.shape
+        and x.dtype.kind in "iu"
+        and y.dtype.kind in "iu"
+        and 0 < x.size < 2**31
+        and grid.ndim == 2
+        and grid.dtype == DTYPE
+        and DTYPE.itemsize == 14
+        and grid.flags.c_contiguous
+        and grid.ctypes.data % 2 == 0
+        and np.little_endian
+    ):
+        fn = _center_kernel()
+        if fn is not None:
+            ix = np.require(x, dtype="i8", requirements=["C", "A"])
+            iy = np.require(y, dtype="i8", requirements=["C", "A"])
+            pos = np.empty(x.shape + (3,), "f4")
+            norm = np.empty_like(pos)
+            if fn(
+                grid.ctypes.data,
+                *grid.shape,
+                ix.size,
+                ix.ctypes.data,
+                iy.ctypes.data,
+                pos.ctypes.data,
+                norm.ctypes.data,
+            ):
+                return pos, norm
+    return _project_numpy(grid, x, y)
+
+
+def _project_numpy(grid, x, y):
+    """Reference interpolator for arbitrary zero-based source lattice indices."""
     x, y = np.broadcast_arrays(np.asarray(x, dtype="f8"), np.asarray(y, dtype="f8"))
     shape = x.shape
     x, y = x.ravel(), y.ravel()
@@ -215,9 +299,14 @@ def mesh(x):
         arr["zyx"][:, i] = canonical["zyx"][:, 0]
     good = arr["status"] != 0
     xyz = np.where(good[..., None], arr["zyx"][..., ::-1], np.float32(-1))
-    assert good.any() and (xyz[good] >= 0).all() and xyz.dtype == "f4"
-    lo = xyz[good].min(0).tolist()
-    hi = xyz[good].max(0).tolist()
+    assert (xyz[good] >= 0).all() and xyz.dtype == "f4"
+    if good.any():
+        lo = xyz[good].min(0).tolist()
+        hi = xyz[good].max(0).tolist()
+    else:
+        # A strip can consist entirely of the resampling border. Its axes
+        # and bounding box use the same TifXYZ missing-coordinate sentinel.
+        lo = hi = [-1.0] * 3
     count = bad = 0
     flags = arr["status"].copy() | (arr["strict_conflict"] << 2)
     for dim in (0, 1):
@@ -270,7 +359,15 @@ def mesh(x):
     )
     assert np.array_equal(tifffile.imread(folder / (name + ".flags.tif")), flags)
 
-    return dict(u=x, cols=cols, adjacent=count, long_edges=bad)
+    files = [f"{name}/{part}" for part in ("x.tif", "y.tif", "z.tif", "meta.json")]
+    files.append(name + ".flags.tif")
+    return dict(
+        u=x,
+        cols=cols,
+        adjacent=count,
+        long_edges=bad,
+        files={path: sha(folder / path) for path in files},
+    )
 
 
 def export():

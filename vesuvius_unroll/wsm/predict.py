@@ -64,7 +64,7 @@ def predictor(weights, backend, device, first):
     def eager(batch):
         x = torch.from_numpy(batch).to(device)
         with torch.no_grad(), torch.autocast(device, dtype=dtype, enabled=gpu):
-            out = net(x[:, None])
+            out = net(x[:, None], ap97_only=not gpu)
         return {
             k: v.cpu().numpy() for k, v in projections((x > 0).float(), out).items()
         }
@@ -300,10 +300,7 @@ def run(weights, backend="auto", device="cuda", limit=None, workers=24, rolling=
                 )
     require(cursor == end, "Incomplete capture")
     if end == len(rows):
-        require(
-            len(active) == (45123 if plan.current() == plan.A else 262343),
-            "Different nonempty CT count",
-        )
+        plan.verify_active(active)
     atomic(ROOT / "verified/manifest.json", dict(active_ids=active))
     atomic(
         ROOT / "complete.json",

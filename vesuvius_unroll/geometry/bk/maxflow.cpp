@@ -1,3 +1,4 @@
+// Modified 2026-12-29 for vesuvius-pipeline. Use node and arc indices in residual adjacency.
 /* maxflow.cpp */
 
 
@@ -189,12 +190,12 @@ template <typename captype, typename tcaptype, typename flowtype>
 			if (!i->parent || i->is_sink)
 			{
 				i->is_sink = 0;
-				for (a=i->first; a; a=a->next)
+				for (a=i->first; a; a=next_arc(a))
 				{
-					j = a->head;
+					j = (nodes + a->head);
 					if (!j->is_marked)
 					{
-						if (j->parent == a->sister) set_orphan_rear(j);
+						if (j->parent == reverse(a)) set_orphan_rear(j);
 						if (j->parent && j->is_sink && a->r_cap > 0) set_active(j);
 					}
 				}
@@ -206,13 +207,13 @@ template <typename captype, typename tcaptype, typename flowtype>
 			if (!i->parent || !i->is_sink)
 			{
 				i->is_sink = 1;
-				for (a=i->first; a; a=a->next)
+				for (a=i->first; a; a=next_arc(a))
 				{
-					j = a->head;
+					j = (nodes + a->head);
 					if (!j->is_marked)
 					{
-						if (j->parent == a->sister) set_orphan_rear(j);
-						if (j->parent && !j->is_sink && a->sister->r_cap > 0) set_active(j);
+						if (j->parent == reverse(a)) set_orphan_rear(j);
+						if (j->parent && !j->is_sink && reverse(a)->r_cap > 0) set_active(j);
 					}
 				}
 				add_to_changed_list(i);
@@ -251,15 +252,15 @@ template <typename captype, typename tcaptype, typename flowtype>
 	/* 1. Finding bottleneck capacity */
 	/* 1a - the source tree */
 	bottleneck = middle_arc -> r_cap;
-	for (i=middle_arc->sister->head; ; i=a->head)
+	for (i=(nodes + reverse(middle_arc)->head); ; i=(nodes + a->head))
 	{
 		a = i -> parent;
 		if (a == TERMINAL) break;
-		if (bottleneck > a->sister->r_cap) bottleneck = a -> sister -> r_cap;
+		if (bottleneck > reverse(a)->r_cap) bottleneck = reverse(a) -> r_cap;
 	}
 	if (bottleneck > i->tr_cap) bottleneck = i -> tr_cap;
 	/* 1b - the sink tree */
-	for (i=middle_arc->head; ; i=a->head)
+	for (i=(nodes + middle_arc->head); ; i=(nodes + a->head))
 	{
 		a = i -> parent;
 		if (a == TERMINAL) break;
@@ -270,15 +271,15 @@ template <typename captype, typename tcaptype, typename flowtype>
 
 	/* 2. Augmenting */
 	/* 2a - the source tree */
-	middle_arc -> sister -> r_cap += bottleneck;
+	reverse(middle_arc) -> r_cap += bottleneck;
 	middle_arc -> r_cap -= bottleneck;
-	for (i=middle_arc->sister->head; ; i=a->head)
+	for (i=(nodes + reverse(middle_arc)->head); ; i=(nodes + a->head))
 	{
 		a = i -> parent;
 		if (a == TERMINAL) break;
 		a -> r_cap += bottleneck;
-		a -> sister -> r_cap -= bottleneck;
-		if (!a->sister->r_cap)
+		reverse(a) -> r_cap -= bottleneck;
+		if (!reverse(a)->r_cap)
 		{
 			set_orphan_front(i); // add i to the beginning of the adoption list
 		}
@@ -289,11 +290,11 @@ template <typename captype, typename tcaptype, typename flowtype>
 		set_orphan_front(i); // add i to the beginning of the adoption list
 	}
 	/* 2b - the sink tree */
-	for (i=middle_arc->head; ; i=a->head)
+	for (i=(nodes + middle_arc->head); ; i=(nodes + a->head))
 	{
 		a = i -> parent;
 		if (a == TERMINAL) break;
-		a -> sister -> r_cap += bottleneck;
+		reverse(a) -> r_cap += bottleneck;
 		a -> r_cap -= bottleneck;
 		if (!a->r_cap)
 		{
@@ -320,10 +321,10 @@ template <typename captype, typename tcaptype, typename flowtype>
 	int d, d_min = INFINITE_D;
 
 	/* trying to find a new parent */
-	for (a0=i->first; a0; a0=a0->next)
-	if (a0->sister->r_cap)
+	for (a0=i->first; a0; a0=next_arc(a0))
+	if (reverse(a0)->r_cap)
 	{
-		j = a0 -> head;
+		j = (nodes + a0->head);
 		if (!j->is_sink && (a=j->parent))
 		{
 			/* checking the origin of j */
@@ -344,7 +345,7 @@ template <typename captype, typename tcaptype, typename flowtype>
 					break;
 				}
 				if (a==ORPHAN) { d = INFINITE_D; break; }
-				j = a -> head;
+				j = (nodes + a->head);
 			}
 			if (d<INFINITE_D) /* j originates from the source - done */
 			{
@@ -354,7 +355,7 @@ template <typename captype, typename tcaptype, typename flowtype>
 					d_min = d;
 				}
 				/* set marks along the path */
-				for (j=a0->head; j->TS!=TIME; j=j->parent->head)
+				for (j=(nodes + a0->head); j->TS!=TIME; j=(nodes + j->parent->head))
 				{
 					j -> TS = TIME;
 					j -> DIST = d --;
@@ -374,13 +375,13 @@ template <typename captype, typename tcaptype, typename flowtype>
 		add_to_changed_list(i);
 
 		/* process neighbors */
-		for (a0=i->first; a0; a0=a0->next)
+		for (a0=i->first; a0; a0=next_arc(a0))
 		{
-			j = a0 -> head;
+			j = (nodes + a0->head);
 			if (!j->is_sink && (a=j->parent))
 			{
-				if (a0->sister->r_cap) set_active(j);
-				if (a!=TERMINAL && a!=ORPHAN && a->head==i)
+				if (reverse(a0)->r_cap) set_active(j);
+				if (a!=TERMINAL && a!=ORPHAN && (nodes + a->head)==i)
 				{
 					set_orphan_rear(j); // add j to the end of the adoption list
 				}
@@ -397,10 +398,10 @@ template <typename captype, typename tcaptype, typename flowtype>
 	int d, d_min = INFINITE_D;
 
 	/* trying to find a new parent */
-	for (a0=i->first; a0; a0=a0->next)
+	for (a0=i->first; a0; a0=next_arc(a0))
 	if (a0->r_cap)
 	{
-		j = a0 -> head;
+		j = (nodes + a0->head);
 		if (j->is_sink && (a=j->parent))
 		{
 			/* checking the origin of j */
@@ -421,7 +422,7 @@ template <typename captype, typename tcaptype, typename flowtype>
 					break;
 				}
 				if (a==ORPHAN) { d = INFINITE_D; break; }
-				j = a -> head;
+				j = (nodes + a->head);
 			}
 			if (d<INFINITE_D) /* j originates from the sink - done */
 			{
@@ -431,7 +432,7 @@ template <typename captype, typename tcaptype, typename flowtype>
 					d_min = d;
 				}
 				/* set marks along the path */
-				for (j=a0->head; j->TS!=TIME; j=j->parent->head)
+				for (j=(nodes + a0->head); j->TS!=TIME; j=(nodes + j->parent->head))
 				{
 					j -> TS = TIME;
 					j -> DIST = d --;
@@ -451,13 +452,13 @@ template <typename captype, typename tcaptype, typename flowtype>
 		add_to_changed_list(i);
 
 		/* process neighbors */
-		for (a0=i->first; a0; a0=a0->next)
+		for (a0=i->first; a0; a0=next_arc(a0))
 		{
-			j = a0 -> head;
+			j = (nodes + a0->head);
 			if (j->is_sink && (a=j->parent))
 			{
 				if (a0->r_cap) set_active(j);
-				if (a!=TERMINAL && a!=ORPHAN && a->head==i)
+				if (a!=TERMINAL && a!=ORPHAN && (nodes + a->head)==i)
 				{
 					set_orphan_rear(j); // add j to the end of the adoption list
 				}
@@ -506,14 +507,14 @@ template <typename captype, typename tcaptype, typename flowtype>
 		if (!i->is_sink)
 		{
 			/* grow source tree */
-			for (a=i->first; a; a=a->next)
+			for (a=i->first; a; a=next_arc(a))
 			if (a->r_cap)
 			{
-				j = a -> head;
+				j = (nodes + a->head);
 				if (!j->parent)
 				{
 					j -> is_sink = 0;
-					j -> parent = a -> sister;
+					j -> parent = reverse(a);
 					j -> TS = i -> TS;
 					j -> DIST = i -> DIST + 1;
 					set_active(j);
@@ -524,7 +525,7 @@ template <typename captype, typename tcaptype, typename flowtype>
 				         j->DIST > i->DIST)
 				{
 					/* heuristic - trying to make the distance from j to the source shorter */
-					j -> parent = a -> sister;
+					j -> parent = reverse(a);
 					j -> TS = i -> TS;
 					j -> DIST = i -> DIST + 1;
 				}
@@ -533,25 +534,25 @@ template <typename captype, typename tcaptype, typename flowtype>
 		else
 		{
 			/* grow sink tree */
-			for (a=i->first; a; a=a->next)
-			if (a->sister->r_cap)
+			for (a=i->first; a; a=next_arc(a))
+			if (reverse(a)->r_cap)
 			{
-				j = a -> head;
+				j = (nodes + a->head);
 				if (!j->parent)
 				{
 					j -> is_sink = 1;
-					j -> parent = a -> sister;
+					j -> parent = reverse(a);
 					j -> TS = i -> TS;
 					j -> DIST = i -> DIST + 1;
 					set_active(j);
 					add_to_changed_list(j);
 				}
-				else if (!j->is_sink) { a = a -> sister; break; }
+				else if (!j->is_sink) { a = reverse(a); break; }
 				else if (j->TS <= i->TS &&
 				         j->DIST > i->DIST)
 				{
 					/* heuristic - trying to make the distance from j to the sink shorter */
-					j -> parent = a -> sister;
+					j -> parent = reverse(a);
 					j -> TS = i -> TS;
 					j -> DIST = i -> DIST + 1;
 				}
@@ -648,7 +649,7 @@ template <typename captype, typename tcaptype, typename flowtype>
 		}
 		else
 		{
-			if (!i->is_sink) assert (i->parent->sister->r_cap > 0);
+			if (!i->is_sink) assert (reverse(i->parent)->r_cap > 0);
 			else             assert (i->parent->r_cap > 0);
 		}
 		// test whether passive nodes in search trees have neighbors in
@@ -658,25 +659,25 @@ template <typename captype, typename tcaptype, typename flowtype>
 			if (!i->is_sink)
 			{
 				assert(i->tr_cap >= 0);
-				for (a=i->first; a; a=a->next)
+				for (a=i->first; a; a=next_arc(a))
 				{
-					if (a->r_cap > 0) assert(a->head->parent && !a->head->is_sink);
+					if (a->r_cap > 0) assert((nodes + a->head)->parent && !(nodes + a->head)->is_sink);
 				}
 			}
 			else
 			{
 				assert(i->tr_cap <= 0);
-				for (a=i->first; a; a=a->next)
+				for (a=i->first; a; a=next_arc(a))
 				{
-					if (a->sister->r_cap > 0) assert(a->head->parent && a->head->is_sink);
+					if (reverse(a)->r_cap > 0) assert((nodes + a->head)->parent && (nodes + a->head)->is_sink);
 				}
 			}
 		}
 		// test marking invariants
 		if (i->parent && i->parent!=ORPHAN && i->parent!=TERMINAL)
 		{
-			assert(i->TS <= i->parent->head->TS);
-			if (i->TS == i->parent->head->TS) assert(i->DIST > i->parent->head->DIST);
+			assert(i->TS <= (nodes + i->parent->head)->TS);
+			if (i->TS == (nodes + i->parent->head)->TS) assert(i->DIST > (nodes + i->parent->head)->DIST);
 		}
 	}
 }

@@ -23,15 +23,24 @@ def identify(path):
             and ct["voxel_um"] == A.pitch
             and ct["level"] == A.level
         )
-    require(
-        matched
-        and spec["position"] == "ZYX. Scan index = zyx / 4 + 0.5. 65535 is absent.",
-        "Expected PHerc1667 ordered coordinates",
-    )
+    info = spec.get("regrid")
+    maps = {k: sha(path / k) for k in spec["chunks"]}
+    if info is not None:
+        matched = (
+            matched
+            and info.get("format") == "surface-regrid-v1"
+            and info.get("lattice") == A.version
+            and info.get("maps") == maps
+        )
+    else:
+        matched = matched and spec.get("position") == (
+            "ZYX. Scan index = zyx / 4 + 0.5. 65535 is absent."
+        )
+    require(matched, "Expected PHerc1667 ordered coordinates")
     return dict(
         shape=spec["shape"],
         layout=sha(path / "layout.json"),
-        maps={k: sha(path / k) for k in spec["chunks"]},
+        maps=maps,
     )
 
 

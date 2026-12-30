@@ -30,7 +30,8 @@ def library(*, outside=False):
     )
     flags = ["-O3", "-march=native", "-std=c++17", "-DNDEBUG", "-fPIC", "-shared"]
     key = hashlib.sha256(repr((flags, platform.system(), platform.machine())).encode())
-    for path in [source, *(source.parent / "bk" / name for name in BK_FILES)]:
+    headers = [] if outside else [source.with_name("multilevel.h")]
+    for path in [source, *headers, *(source.parent / "bk" / name for name in BK_FILES)]:
         key.update(path.read_bytes())
     folder = source.parent / ".build"
     folder.mkdir(exist_ok=True)
@@ -66,6 +67,22 @@ def library(*, outside=False):
         C.c_size_t,
     ]
     lib.winding_step.restype = C.c_int64
+    if not outside:
+        lib.winding_order.argtypes = [C.c_int, C.c_int] + [pointer] * 6
+        lib.winding_order.restype = C.c_int
+        lib.winding_descent.argtypes = [
+            C.c_int,
+            C.c_int,
+            pointer,
+            pointer,
+            C.c_int,
+            pointer,
+            C.c_char_p,
+            C.c_size_t,
+        ]
+        lib.winding_descent.restype = C.c_int
+        lib.winding_coarse.argtypes = lib.winding_descent.argtypes
+        lib.winding_coarse.restype = C.c_int
     lib.drop_cut.argtypes = [pointer]
     lib.drop_cut.restype = None
     return lib
@@ -83,11 +100,12 @@ class DynamicCut:
             self.lib = library(outside=True) if outside else library()
         except (OSError, subprocess.CalledProcessError) as exc:
             raise CutError(f"unable to load dynamic BK: {exc}") from exc
+        self.outside = outside
         self.state = C.c_void_p()
         self.edges = None
         self.close = weakref.finalize(self, self.lib.drop_cut, self.state)
 
-    def __call__(self, y, e):
+    def _validate(self, y, e):
         if not self.close.alive:
             raise CutError("closed solver")
         if (
@@ -102,12 +120,62 @@ class DynamicCut:
             or y.ctypes.data % 4
         ):
             raise CutError("invalid graph or turn layout")
+        if not (0 < len(y) < 2**30 and 0 < len(e) < 2**30):
+            raise CutError("unsupported graph size")
+
+    def solve(self, y, e, limit, *, positions=None, method="dynamic"):
+        """Return the finest-level gains. Commit labels only after the checks pass."""
+        self._validate(y, e)
+        if self.outside or self.edges is not None or not 0 <= limit < 2**31:
+            raise CutError("unsupported batch solve")
+        if method not in ("dynamic", "coarse"):
+            raise CutError(f"Unknown cut method {method!r}")
+        if positions is None:
+            graph, turns = e.copy(), y.copy()
+        else:
+            if positions.shape != (len(y), 3) or positions.dtype != np.float32:
+                raise CutError("invalid slab positions")
+            xyz = np.require(positions, requirements=["C", "A"])
+            graph, turns = np.empty_like(e), np.empty_like(y)
+            inverse = np.empty_like(y)
+            rc = self.lib.winding_order(
+                len(y),
+                len(e),
+                xyz.ctypes.data,
+                y.ctypes.data,
+                e.ctypes.data,
+                turns.ctypes.data,
+                graph.ctypes.data,
+                inverse.ctypes.data,
+            )
+            if rc:
+                raise CutError(f"spatial snapshot failed ({rc})")
+        trace = np.empty(limit, dtype=np.int64)
+        msg = C.create_string_buffer(256)
+        run = (
+            self.lib.winding_coarse if method == "coarse" else self.lib.winding_descent
+        )
+        n = run(
+            len(y),
+            len(e),
+            graph.ctypes.data,
+            turns.ctypes.data,
+            limit,
+            trace.ctypes.data,
+            msg,
+            len(msg),
+        )
+        if n < 0:
+            raise CutError(msg.value.decode(errors="replace"))
+        y[:] = turns if positions is None else turns[inverse]
+        return trace[:n].tolist()
+
+    def __call__(self, y, e):
+        self._validate(y, e)
         # A caller can reweight the same NumPy buffer in place between
         # solves. Never apply old residuals to modified records.
         identity = hashlib.sha256(e).digest()
         if self.edges is None:
-            if not (0 < len(y) < 2**30 and 0 < len(e) < 2**30):
-                raise CutError("unsupported graph size")
             self.edges = e
             self.shape = len(y), len(e), e.ctypes.data
             self.identity = identity

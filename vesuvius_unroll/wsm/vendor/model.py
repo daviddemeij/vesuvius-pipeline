@@ -752,11 +752,14 @@ class AtlasV9Model(nn.Module):
             groups.append({"name": "refinement", "params": refinement, "lr": float(localizer_lr)})
         return [g for g in groups if g["params"]]
 
-    def forward(self, ct: torch.Tensor, *, phase_only: bool = False) -> dict[str, torch.Tensor]:
+    def forward(self, ct: torch.Tensor, *, phase_only: bool = False, ap97_only: bool = False) -> dict[str, torch.Tensor]:
         """Forward pass on raw `ct: (B, Z, Y, X)` or `(B, 1, Z, Y, X)` (sides divisible by 8).
 
         With phase_only=True, return just phi_96 (skips 192³ decoder stage and heads).
+        With ap97_only=True, retain band and refined phase inputs, skipping Q and unused 192³ outputs.
         """
+        if ap97_only and (phase_only or not self.pooled_phasor_grid or self.training):
+            raise ValueError("AP97 requires the pooled phasor head in evaluation mode")
         d, h, w = ct.shape[-3:]
         feat_side = d // 2 if self.decoder_96_only else d
         if self.pooled_phasor_grid and (
@@ -768,7 +771,7 @@ class AtlasV9Model(nn.Module):
             )
         x_dec, skips, (y_24, y_48, y_96, feat) = self.decode(ct, phase_only=phase_only)
         x = x_dec
-        return self._heads_forward(ct, x, x_dec, skips, y_24, y_48, y_96, feat, phase_only)
+        return self._heads_forward(ct, x, x_dec, skips, y_24, y_48, y_96, feat, phase_only, ap97_only)
 
     def decode(
         self, ct: torch.Tensor, *, phase_only: bool = False
@@ -800,7 +803,7 @@ class AtlasV9Model(nn.Module):
 
         return x_dec, skips, self.decoder(x_dec, tokens, skips, use_ckpt=use_ckpt, phase_only=phase_only)
 
-    def _heads_forward(self, ct, x, x_dec, skips, y_24, y_48, y_96, feat, phase_only: bool) -> dict[str, torch.Tensor]:
+    def _heads_forward(self, ct, x, x_dec, skips, y_24, y_48, y_96, feat, phase_only: bool, ap97_only: bool = False) -> dict[str, torch.Tensor]:
         d, h, w = x.shape[2:]
         head_feat = y_96 if self.decoder_96_only else feat
         if not phase_only and head_feat is not None:
@@ -808,13 +811,15 @@ class AtlasV9Model(nn.Module):
                 band = self.heads["band"](head_feat, skips[0], x_dec).float()
             else:
                 band = self.heads["band"](head_feat).float()
-            Q_raw = self.heads["Q"](head_feat).float()
-            Q = trilinear_upsample_3d(Q_raw, (d, h, w)) if self.decoder_96_only else Q_raw
+            if not ap97_only:
+                Q_raw = self.heads["Q"](head_feat).float()
+                Q = trilinear_upsample_3d(Q_raw, (d, h, w)) if self.decoder_96_only else Q_raw
 
         # Explicit FP32 coarse-to-fine residual phase pyramid (autocast disabled on heads & upsamples)
         with torch.amp.autocast(device_type=x.device.type, enabled=False):
             phi_24 = self.heads["phi_24"](y_24.float())
-            phi_24_c = phi_24 - phi_24.mean(dim=(2, 3, 4), keepdim=True)
+            if not ap97_only:
+                phi_24_c = phi_24 - phi_24.mean(dim=(2, 3, 4), keepdim=True)
 
             delta_phi_48 = self.heads["delta_phi_48"](y_48.float())
             phi_48 = trilinear_upsample_3d(phi_24, (d // 4, h // 4, w // 4)) + delta_phi_48
@@ -825,7 +830,7 @@ class AtlasV9Model(nn.Module):
 
         if phase_only or head_feat is None:
             return {"phi_96": phi_96}
-        out = {
+        out = {} if ap97_only else {
             "band": band,
             "Q": Q,
             "phi_24_c": phi_24_c,
@@ -842,6 +847,8 @@ class AtlasV9Model(nn.Module):
                 base_192 = base_192.detach()
                 base_96 = (phi_96.detach() - c_cube.view(-1, 1, 1, 1, 1)).detach()
             delta_96 = self.heads["phasor"](head_feat, x_dec, ct, base_192, base_96, bp)
+            if ap97_only:
+                return {"band": band, "base_96": base_96, "phasor_delta_96": delta_96}
             with torch.amp.autocast(device_type=x.device.type, enabled=False):
                 delta_192 = trilinear_upsample_3d(delta_96, (d, h, w))
                 refined = base_192 + delta_192

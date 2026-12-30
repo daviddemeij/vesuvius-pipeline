@@ -1,6 +1,7 @@
 """Interleaved four-pass WSM plan for pinned scans. All positions use scan ZYX."""
 
 import gzip
+import hashlib
 import json
 import os
 from dataclasses import dataclass
@@ -57,14 +58,101 @@ def current():
     return SCROLLS[scroll()]
 
 
+def lattice():
+    """Reject stale grid settings before scheduling a full four-pass run."""
+    if os.environ.get("VESUVIUS_GRID", "four") != "four":
+        raise ValueError("This pipeline requires the four-grid WSM plan")
+    return current()
+
+
 def run_id():
-    return "four-grid-" + ("1667" if current() == A else "846b")
+    return "four-grid-" + ("1667" if lattice() == A else "846b")
+
+
+# Nonempty full CT windows in schedule order. These pins come from masked
+# scan chunks, independently of WSM, and include windows active only at the rim.
+ACTIVE = {
+    A: (45123, "b6b5d7e8257fe3df913d9a7cc6366c3817bf89a827fb9f95c6e3bae5887912b6"),
+    B: (262343, None),
+}
+
+
+def verify_active(ids):
+    count, digest = ACTIVE[lattice()]
+    if len(ids) != count:
+        raise ValueError("Different nonempty CT count")
+    if (
+        digest
+        and hashlib.sha256(json.dumps(ids, separators=(",", ":")).encode()).hexdigest()
+        != digest
+    ):
+        raise ValueError("Nonempty CT set changed")
+
+
+CALIBRATION_846 = (1.024, 1.013)
+TRACE846 = "boundary-trace-846b-v1"
+BALANCE846 = "robust-spacing-846b-v2"
+
+
+def relaxed_846(spec):
+    return (
+        spec.get("stretch_uv") == list(CALIBRATION_846)
+        and spec.get("screen") == 0.000002
+        and spec.get("cycles") == 10
+        and spec.get("stiffness") == 0.00035
+        and spec.get("axial_distance") is True
+    )
 
 
 def layout_shape():
+    path = Path("layout/layout.json")
+    if path.exists():
+        spec = json.loads(path.read_bytes())
+        if "regrid" in spec:
+            h, w = spec["shape"]
+            info = spec["regrid"]
+            if not (
+                info.get("format") == "surface-regrid-v1"
+                and info.get("lattice") == lattice().version
+                and spec.get("volume_zyx") == list(current().volume)
+                and spec.get("voxel_um") == current().pitch
+                and spec.get("pitch_cells") == 4.0
+                and type(h) is int
+                and type(w) is int
+                and 0 < h < 4096
+                and 0 < w < 160000
+                and h * w <= 280_000_000
+                and (current() != A or (h < 3000 and w < 50000))
+                and len(info.get("parent", "")) == 64
+                and len(info.get("field", "")) == 64
+            ):
+                raise ValueError("Invalid resampled layout")
+            return h, w
     if current() == B:
+        # Keep the fixed release grid and all verification digests intact.
+        # Only a newly solved, explicitly marked fit may use a different grid.
+        if path.exists():
+            if spec.get("metric_solver") == "ldlt":
+                h, w = spec["shape"]
+                if (
+                    spec.get("volume_zyx") != list(B.volume)
+                    or spec.get("pitch_cells") != 4.0
+                    or (
+                        spec.get("stretch_uv") is not None
+                        and (
+                            not relaxed_846(spec)
+                            or spec.get("trace_fit") != TRACE846
+                            or spec.get("spacing_fit") != BALANCE846
+                            or h * w > 224_000_000
+                        )
+                    )
+                    or not (0 < h < 4096 and 0 < w < 160000)
+                ):
+                    raise ValueError("Unexpected PHerc0846B direct fit")
+                return h, w
         return (1804, 101329)
-    spec = json.loads(Path("layout/layout.json").read_bytes())
+    if not path.exists():
+        raise FileNotFoundError(path)
     if not spec.get("contact") or spec.get("pitch_cells") != 4.0:
         raise ValueError("PHerc1667 requires the ordered layout")
     h, w = spec["shape"]
@@ -147,7 +235,7 @@ def input_keys(folder, scan=None):
 
 
 def load_rows(folder, scan=None):
-    scan = scan or current()
+    scan = scan or lattice()
     info = json.loads((folder / "plan.json").read_bytes())
     rows = np.load(folder / "tiles.npy", allow_pickle=False)
     if (
@@ -158,6 +246,11 @@ def load_rows(folder, scan=None):
         or info["curve_sha256"] != scan.curve
         or info["tiles"] != sum(scan.sizes)
         or info["offsets_zyx"] != list(map(list, OFFSETS))
+        or info["stride"] != STRIDE
+        or info["overlap"] != OVERLAP
+        or info["trim"] != TRIM
+        or info["side"] != SIDE
+        or info["chunk"] != CHUNK
         or info["tiles_sha256"] != sha(folder / "tiles.npy")
         or info["retained_grid_multiplicity"] != proof(scan)
         or rows.dtype != np.dtype("<i4")
@@ -168,7 +261,8 @@ def load_rows(folder, scan=None):
 
 
 def prepare(dest=Path("plan")):
-    prefix = "1667-" if current() == A else ""
+    scan = lattice()
+    prefix = "1667-" if scan == A else ""
     bundled = Path(__file__).parent / "scans"
     dest.mkdir(exist_ok=True, parents=True)
     for name in ("ct.json", "curve.json", "plan.json"):
@@ -184,7 +278,7 @@ def prepare(dest=Path("plan")):
             target.write_bytes(raw)
     target = dest / "tiles.npy"
     if not target.exists():
-        rows = schedule(input_keys(dest), current())
+        rows = schedule(input_keys(dest), scan)
         with target.with_suffix(".tmp").open("wb") as f:
             np.save(f, rows, allow_pickle=False)
         target.with_suffix(".tmp").replace(target)

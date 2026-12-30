@@ -3,6 +3,8 @@
 #include <numeric>
 #include <vector>
 #include <cmath>
+#include <cstring>
+#include <limits>
 using namespace std;
 struct Edge {int a,b,k;float w;};
 struct UF {
@@ -21,6 +23,33 @@ struct UF {
   p[j]=i;y[j]=d;size[i]+=size[j];
  }
 };
+// Descending finite positive binary32 weights have the same ordering as
+// their complemented bits. Stable passes preserve the input order for ties.
+static bool weight_order(const Edge *e, vector<int> &order){
+ if(order.size()<32768 || !numeric_limits<float>::is_iec559)return false;
+ constexpr int bits=11,bins=1<<bits;
+ struct Item {uint32_t key; int id;};
+ vector<Item> a(order.size()),b(order.size());
+ int start[3][bins]={};
+ for(int i=0;i<int(a.size());i++){
+  if(!(e[i].w>0 && isfinite(e[i].w)))return false;
+  uint32_t key;
+  memcpy(&key,&e[i].w,sizeof(key));
+  a[i]={~key,i};
+  for(int pass=0;pass<3;pass++)++start[pass][(~key>>(pass*bits))&(bins-1)];
+ }
+ for(int pass=0;pass<3;pass++){
+  int *at=start[pass],offset=0;
+  for(int k=0;k<bins;k++){int count=at[k];at[k]=offset;offset+=count;}
+  for(const Item &item:a){
+   int index=at[(item.key>>(pass*bits))&(bins-1)]++;
+   if(pass==2)order[index]=item.id;
+   else b[index]=item;
+  }
+  a.swap(b);
+ }
+ return true;
+}
 extern "C" int forest(int n,int m,const Edge *e,int *c,int *y,const uint8_t *take){
  UF uf(n);
  vector<int> order;
@@ -29,10 +58,13 @@ extern "C" int forest(int n,int m,const Edge *e,int *c,int *y,const uint8_t *tak
  if(take){
   for(int i=0;i<m;i++)if(take[i])uf.link(e[i].a,e[i].b,e[i].k);
  } else {
-  order.resize(m);iota(order.begin(),order.end(),0);
-  sort(order.begin(),order.end(),[&](int a,int b){
-   return e[a].w==e[b].w?a<b:e[a].w>e[b].w;
-  });
+  order.resize(m);
+  if(!weight_order(e,order)){
+   iota(order.begin(),order.end(),0);
+   sort(order.begin(),order.end(),[&](int a,int b){
+    return e[a].w==e[b].w?a<b:e[a].w>e[b].w;
+   });
+  }
   for(int i:order)uf.link(e[i].a,e[i].b,e[i].k);
  }
  vector<int> renum(n,-1);

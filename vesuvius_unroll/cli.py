@@ -35,7 +35,12 @@ def children(commands):
                         f"{name} exited with {p.returncode}, see logs/{name}.log"
                     )
                 del jobs[name]
-            time.sleep(2)
+            if jobs:
+                # Return immediately when the only child is finished.
+                if len(jobs) == 1:
+                    next(iter(jobs.values())).wait()
+                else:
+                    time.sleep(0.1)
     finally:
         for p in jobs.values():
             if p.poll() is None:
@@ -57,7 +62,7 @@ def settings():
         "BLOSC_NTHREADS",
     ):
         os.environ[k] = "1"
-    os.environ.setdefault("OMP_NUM_THREADS", "4")
+    os.environ.setdefault("OMP_NUM_THREADS", str(min(5, os.cpu_count() or 1)))
     os.environ.pop("ROLLING_FIELDS", None)
     os.environ.update(
         WINDING_ALIGNED="fast", WINDING_CROSS="1", PYTHONDONTWRITEBYTECODE="1"
@@ -103,7 +108,7 @@ def graph(args, predict=False):
         ]
     if not Path("bands/complete.json").exists():
         tasks["build"] = ["vesuvius_unroll.geometry.build"]
-    for i in range(args.slab_workers):
+    for i in range(0 if Path("bands/packed.json").exists() else args.slab_workers):
         tasks[f"slab-{i}"] = [
             "vesuvius_unroll.geometry.early",
             str(i),
@@ -122,7 +127,7 @@ def execute(args):
     if cmd == "restore":
         from .compact import restore846
 
-        restore846(args.compact, args.reuse_slabs)
+        restore846(args.compact, args.reuse_slabs, read_packets=args.read_packets)
         return
     if cmd == "plan":
         from .plan import prepare
@@ -149,7 +154,22 @@ def execute(args):
             == json.loads(Path("capture/complete.json").read_bytes()),
             "Wrong graph or capture",
         )
-        if not Path("turns/complete.json").exists():
+        if Path("turns/complete.json").exists():
+            path = Path("turns/slabs.json")
+            modes = (
+                {
+                    "dynamic" if row.get("solver") in (None, "bk") else row["solver"]
+                    for row in json.loads(path.read_bytes())
+                    if row.get("solver") != "empty"
+                }
+                if path.exists()
+                else {"dynamic"}
+            )
+            require(
+                modes <= {os.environ["WINDING_METHOD"]},
+                "Different slab solver. Choose a new work directory to change solves.",
+            )
+        else:
             children({"solve": ["vesuvius_unroll.geometry.solve"]})
         if cmd == "solve":
             return
@@ -169,48 +189,152 @@ def execute(args):
             if plan.current() == plan.A:
                 from .geometry.contact import ordered
 
-                ordered(Path("layout"))
+                ordered(Path("layout"), fit=args.layout_fit)
             else:
+                relax = args.layout_fit == "ldlt-relaxed"
                 layout.run(
-                    screen=0.000055,
+                    screen=0.000002 if relax else 0.000055,
                     intrinsic=False,
                     iterations=300,
-                    cycles=8,
-                    stiffness=0.003,
+                    cycles=10 if relax else 8,
+                    stiffness=0.00035 if relax else 0.003,
                     axial=True,
                     conflict_cells=8.0,
+                    direct=args.layout_fit != "release",
+                    trace=relax,
+                    stretch=plan.CALIBRATION_846 if relax else None,
                 )
+        from .geometry.contact import check_fit
+
+        check_fit(json.loads(Path("layout/layout.json").read_bytes()), args.layout_fit)
         if not Path("layout/attachments/receipt.json").exists():
             attach.run(".")
         if not Path("layout/strain/receipt.json").exists():
             strain.run()
-    if cmd in ("render", "ink", "run"):
-        from .plan import prepare
+        if not args.legacy:
+            # The projection and Reader modules capture the current layout size
+            # on import. Bake separately so rendering always sees the final grid.
+            if not SURFACE.exists():
+                children({"surface": ["vesuvius_unroll.geometry.bake"]})
+            if cmd != "run":
+                from .benchmark.audit1667 import validate_surface
 
-        prepare()
+                validate_surface(SURFACE)
+    if cmd in ("render", "ink", "run"):
+        plan.prepare()
+        if not args.legacy:
+            from .benchmark.audit1667 import validate_surface
+
+            validate_surface(SURFACE)
+        with contextlib.chdir("." if args.legacy else SURFACE):
+            render(args)
+    if cmd == "verify":
+        if args.stage or (args.legacy and plan.current() == plan.B):
+            from .verify import verify
+
+            verify(args.stage, args.ink)
+        else:
+            from .benchmark.audit1667 import audit
+
+            audit(args.ink, surface=None if args.legacy else SURFACE)
+
+
+def render(args):
+    cmd = args.command
+    if args.legacy:
         from .io import bind_layout
 
         bind_layout()
     if cmd in ("render", "run"):
         from .export import export
-        from .geometry.texture import sample
+        from .geometry.texture import sample, validate_ct
 
         if not Path("layout/ct.json").exists():
             sample()
+        if not args.legacy:
+            validate_ct()
         export()
     if cmd == "ink" or (cmd == "run" and args.ink):
         from .ink.runner import run
 
         run(args.reader, args.batch)
-    if cmd == "verify":
-        if plan.current() == plan.A:
-            from .benchmark.audit1667 import audit
 
-            audit(args.ink)
-        else:
-            from .verify import verify
 
-            verify(args.stage, args.ink)
+SURFACE = Path("surface")
+PROFILE = Path("pipeline.json")
+
+
+def configure(args):
+    """Select the measured four-grid recipe once, under the workspace lock."""
+    spec = Path("layout/layout.json")
+    layout = json.loads(spec.read_bytes()) if spec.exists() else {}
+    require(
+        "regrid" not in layout, "Pass the parent workspace to --work, above surface/"
+    )
+    saved = json.loads(PROFILE.read_bytes()) if PROFILE.is_file() else None
+    if saved is not None:
+        require(
+            not args.legacy or saved["legacy"], "Choose a fresh workspace for --legacy"
+        )
+        args.legacy = saved["legacy"]
+    elif spec.exists():
+        # Workspaces made before profiles were introduced used the original layout.
+        args.legacy = args.legacy or layout.get("metric_solver") != "ldlt"
+    elif Path("turns/complete.json").exists():
+        # Previous public solves predate the full-cut warm start.
+        args.legacy = True
+
+    fit = "ldlt-traced" if plan.current() == plan.A else "ldlt-relaxed"
+    args.layout_fit = "release" if args.legacy else fit
+    graph = Path("logs/graph-input.json")
+    require(
+        not graph.exists() or args.command not in ("run", "stream", "predict"),
+        "Restored graph. Continue with unroll, render and ink, or start a fresh workspace for WSM.",
+    )
+    require(
+        args.legacy or args.stage not in ("flatten", "render", "ink"),
+        "These stage fingerprints are for the legacy 846B layout. Use verify without --stage for a fresh run.",
+    )
+    reuse = args.reuse_slabs or (
+        graph.is_file() and json.loads(graph.read_bytes())["saved_slabs"]
+    )
+    args.slab_solver = "dynamic" if args.legacy or reuse else "coarse"
+    if saved is not None:
+        args.slab_solver = saved["slab_solver"]
+        require(args.slab_solver in ("dynamic", "coarse"), "Invalid slab solver")
+        require(
+            not reuse or args.slab_solver == "dynamic",
+            "Choose a fresh workspace to reuse archived slabs.",
+        )
+    if args.solve_workers is None:
+        cap = 8 if plan.current() == plan.A else 5
+        args.solve_workers = min(cap, os.cpu_count() or 1)
+    os.environ["WINDING_METHOD"] = args.slab_solver
+    os.environ["WINDING_SLAB_WORKERS"] = str(args.solve_workers)
+    recipe = dict(
+        version=1,
+        scroll=plan.scroll(),
+        legacy=args.legacy,
+        slab_solver=args.slab_solver,
+        layout_fit=args.layout_fit,
+        surface="native" if args.legacy else "symmetric",
+    )
+    if saved is not None:
+        require(saved == recipe, "Workspace belongs to another scan or recipe")
+    if args.command in ("run", "unroll", "flatten") and not args.legacy:
+        from .geometry.layout import native
+
+        native(direct=True)
+    if (
+        saved is None
+        and (
+            args.legacy
+            or args.command
+            in ("restore", "stream", "build", "solve", "unroll", "flatten", "run")
+        )
+        and args.command not in ("verify", "ink", "render")
+    ):
+        atomic(PROFILE, recipe)
 
 
 def main():
@@ -235,6 +359,16 @@ def main():
         ],
     )
     parser.add_argument("--scroll", default="PHerc0846B", choices=list(plan.SCROLLS))
+    parser.add_argument(
+        "--solve-workers",
+        type=int,
+        help="Parallel CPU solves. Defaults to at most 8 on 1667 and 5 on 846B.",
+    )
+    parser.add_argument(
+        "--legacy",
+        action="store_true",
+        help="Use the original solver and layout for a historical replay.",
+    )
     parser.add_argument("--work", type=Path)
     parser.add_argument(
         "--compact",
@@ -250,6 +384,11 @@ def main():
         "--ct",
         type=Path,
         help="Local directory of raw Zarr chunks at the selected level. Default: verified public S3 stream",
+    )
+    parser.add_argument(
+        "--read-packets",
+        action="store_true",
+        help="Restore without expanding the 846B packets. Keep the packet directory in place.",
     )
     parser.add_argument("--wsm", type=Path, default=Path("models/wsm_v3.pt"))
     parser.add_argument("--reader", type=Path, default=Path("models/reader-v5.pt"))
@@ -282,6 +421,8 @@ def main():
     args = parser.parse_args()
     args.work = args.work or Path("runs") / args.scroll
     os.environ["VESUVIUS_SCROLL"] = args.scroll
+    if args.solve_workers is not None and args.solve_workers < 1:
+        parser.error("--solve-workers must be positive")
     if args.scroll == "PHerc1667":
         if args.command == "restore" or args.stage:
             parser.error(
@@ -304,8 +445,12 @@ def main():
         parser.error("--workers must be positive")
     if args.command == "restore" and not args.compact:
         parser.error("restore requires --compact")
-    if args.command != "restore" and (args.compact or args.reuse_slabs):
-        parser.error("--compact and --reuse-slabs only apply to restore")
+    if args.command != "restore" and (
+        args.compact or args.reuse_slabs or args.read_packets
+    ):
+        parser.error(
+            "--compact, --read-packets and --reuse-slabs only apply to restore"
+        )
     if args.compact:
         args.compact = args.compact.resolve(strict=True)
     if args.ct:
@@ -331,6 +476,7 @@ def main():
         except BlockingIOError:
             parser.error("Another process owns this workspace")
         Path("logs").mkdir(exist_ok=True)
+        configure(args)
         started = time.monotonic()
         execute(args)
         atomic(
@@ -340,6 +486,10 @@ def main():
                 command=args.command,
                 python=sys.version.split()[0],
                 threads=int(os.environ["OMP_NUM_THREADS"]),
+                solve_workers=args.solve_workers,
+                slab_solver=args.slab_solver,
+                layout_fit=args.layout_fit,
+                surface="native" if args.legacy else "symmetric",
             ),
         )
         print(

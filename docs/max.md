@@ -1,8 +1,10 @@
 # PHerc1667 comparison with max
 
+> These measurements describe the original pipeline. See [current defaults and whole-scroll results](performance.md) for the faster solver and final surface fit.
+
 [Forrest's public code](https://github.com/SuperOptimizer/max/tree/c501e824482c30330e56ce6e73a1e04379f9f332) separates WSM, voting, sign recovery, counting turns, laying the surface and reading ink. We measured the stages below independently. The [December 27 public surface](https://dl.ash2txt.org/community-uploads/forrest/volcomp/PHerc1667/segments/max-unroll-20261227/) names revision `a22c889`, which was unavailable in the public GitHub history when we checked.
 
-**Takeaway.** Max processed the same CT tiles 25% faster at its usual batch size. Our rolling CPU code built a smaller graph more quickly. Keep the existing solver. A future speed experiment should test Max's BF16 inference with our graph pipeline and compare the resulting geometry. We measured the stages separately. We have no single end-to-end Max time.
+**Takeaway.** Max processed the same CT tiles 25% faster at its usual batch size. Our rolling CPU code built a smaller graph more quickly. We measured the stages separately. We have no single end-to-end Max time.
 
 ## Whole-scroll times for our pipeline
 

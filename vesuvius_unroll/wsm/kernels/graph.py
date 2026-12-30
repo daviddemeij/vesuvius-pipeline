@@ -81,7 +81,8 @@ class Replay:
                 patch.object(atlas, "normalize_ct", prepared),
                 torch.amp.autocast(device_type="cuda", dtype=dtype),
             ):
-                result = model(self.raw[:, None])
+                # The public eager path remains the independent calibration.
+                result = model(self.raw[:, None], ap97_only=True)
             return projections(fg, result)
 
         # All kernels, including Triton and cuDNN initialization, run on the

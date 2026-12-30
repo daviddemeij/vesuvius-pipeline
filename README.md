@@ -2,7 +2,7 @@
 
 Unroll a Herculaneum scroll from masked CT into a flat image and a 3D surface. Optionally run Reader V5 on the surface to produce an ink probability map. The two supported scans are **PHerc0846B** and **PHerc1667**.
 
-[Browse the 846B result](https://daviddemeij.github.io/pherc0846b-unrolled/) · [Run the pipeline](docs/run.md) · [Results and limitations](docs/results.md) · [Benchmarks against Forrest’s max](docs/max.md)
+[Browse the original 846B viewer](https://daviddemeij.github.io/pherc0846b-unrolled/) · [Run the pipeline](docs/run.md) · [Performance and quality](docs/performance.md) · [Replay saved work](docs/replay.md)
 
 ## How it works
 
@@ -10,15 +10,16 @@ Unroll a Herculaneum scroll from masked CT into a flat image and a 3D surface. O
 |---|---|---|
 | 1. Predict winding with [WSM v3](vesuvius_unroll/wsm) on four shifted grids | GPU | Local estimates of where the papyrus sheets lie |
 | 2. [Combine overlapping predictions](vesuvius_unroll/geometry/build.py) as each band finishes | CPU | A graph of small surface patches and their relative turns |
-| 3. [Solve the turns](vesuvius_unroll/geometry/solve.py) and [flatten the sheet](vesuvius_unroll/geometry/layout.py) | CPU | A map from flat coordinates back to the scan |
-| 4. [Sample and export](vesuvius_unroll/export.py) | GPU + CPU | Flat CT, native surface, TifXYZ strips and quality masks |
-| 5. [Read ink](vesuvius_unroll/ink) on the frozen surface, optional | GPU | Unthresholded Reader V5 probabilities with a separate value for missing support |
+| 3. [Solve the turns](vesuvius_unroll/geometry/solve.py) on the full graph | CPU | An integer winding for each patch |
+| 4. [Fit the sheet](vesuvius_unroll/geometry/layout.py) and [reduce local stretch](vesuvius_unroll/geometry/regrid.py) | CPU | A map from flat coordinates back to the scan |
+| 5. [Sample and export](vesuvius_unroll/export.py) | CPU | Flat CT, native surface, TifXYZ strips and quality masks |
+| 6. [Read ink](vesuvius_unroll/ink) on the frozen surface, optional | GPU | Unthresholded Reader V5 probabilities with a separate value for missing support |
 
-The code uses a known centerline for each scroll. Gaps, folds and turn errors remain possible. Ink predictions never guide the surface fit and need human interpretation.
+New runs use four shifted grids, a coarse start followed by an unrestricted graph cut, a sparse direct fit tuned for each scan and a symmetric distortion correction. These settings apply automatically. The code uses a known centerline for each scroll. Gaps, folds and turn errors remain possible. Ink predictions never guide the surface fit and need human interpretation.
 
 ## Install
 
-Use a writable Python 3.11 virtual environment and a C++17 compiler. Native modules build on first use. Linux needs OpenMP. Apple Silicon needs Xcode Command Line Tools and Homebrew `libomp` in `/opt/homebrew`. Use a fresh environment when moving between machines.
+Use a writable Python 3.11 virtual environment and a C++17 compiler. Native modules build on first use. Install OpenMP and Eigen headers. On Debian or Ubuntu use `sudo apt install g++ libeigen3-dev`. On Apple Silicon use Xcode Command Line Tools and `brew install libomp eigen` under `/opt/homebrew`. For a custom Eigen installation, set `EIGEN3_INCLUDE_DIR` to the absolute path containing `Eigen/SparseCholesky`. Use a fresh environment when moving between machines.
 
 ```sh
 git clone https://github.com/daviddemeij/vesuvius-pipeline.git
@@ -43,10 +44,11 @@ vesuvius-unroll verify --scroll PHerc1667 --work runs/1667 --ink
 
 Omit `--ink` from all three commands to stop at the flat CT and surfaces. See the [run guide](docs/run.md) for a small pilot, PHerc0846B, CPU and GPU handoffs, disk estimates and output conventions. [Replay instructions](docs/replay.md) cover existing intermediate artifacts.
 
-## What we have checked
+## Where to find the results
 
-- **PHerc0846B** — the saved graph reproduces all seven turn checkpoints. Exporting the saved layout reproduces the [released arrays](https://github.com/daviddemeij/pherc0846b-unrolled/releases/tag/846b-20261229). Fitting a fresh layout can change the surface.
-- **PHerc1667** — we rebuilt the surface from a saved four-grid graph and compared it with [Forrest’s public reconstruction](docs/results.md). Different geometric checks favor different surfaces. The [stage timings](docs/max.md) use several machines and exclude setup and transfers.
+Open `runs/1667/surface/export/ct.tif` for the flat CT. The same directory holds the native archive, TifXYZ strips and quality masks. With `--ink`, the raw probability bands are in `runs/1667/surface/reader/`. Pass the top-level workspace to every command.
+
+The [whole-scroll comparison](docs/performance.md) covers both supported scans, including where Forrest’s Max still performs better. The linked 846B viewer uses an earlier fit. Existing workspaces keep their original coordinates. Start a fresh workspace for the new fit.
 
 Run `python -m unittest discover -s tests` for the offline tests.
 

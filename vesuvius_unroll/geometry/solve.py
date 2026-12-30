@@ -4,7 +4,9 @@ import json
 import os
 import time
 import warnings
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Lock
 
 import numpy as np
 
@@ -48,21 +50,32 @@ def descent(y, e, limit=96, split=None, *, step=None, progress=None):
     return traces
 
 
-def slab_descent(y, graph, limit=96, progress=None):
+def slab_descent(
+    y, graph, limit=96, progress=None, *, positions=None, method="dynamic"
+):
     """Solve a fixed, uncontracted slab. Never reuse state across graphs."""
     mode = os.getenv("WINDING_SLAB_SOLVER", "auto")
     if mode not in ("auto", "dynamic", "bk"):
         raise ValueError(f"Unknown WINDING_SLAB_SOLVER={mode!r}")
+    if method not in ("dynamic", "coarse"):
+        raise ValueError(f"Unknown slab solver {method!r}")
+    if method == "coarse" and (mode == "bk" or progress is not None):
+        raise ValueError("Coarse initialization requires the native batch solver")
     if mode != "bk" and len(graph):
-        trial = y.copy()
         try:
             solver = DynamicCut()
             try:
+                if progress is None:
+                    trace = solver.solve(
+                        y, graph, limit, positions=positions, method=method
+                    )
+                    return trace, method
+                trial = y.copy()
                 gains = descent(trial, graph, limit, step=solver, progress=progress)
             finally:
                 solver.close()
         except CutError as exc:
-            if mode == "dynamic":
+            if mode == "dynamic" or method != "dynamic":
                 raise
             warnings.warn(
                 f"Dynamic cut failed ({exc}), restarting slab with PyMaxflow",
@@ -107,41 +120,65 @@ def reweight_raw(e):
         e["w"][e["k"] != 0] *= factor
 
 
+def graph_parts(root, files, totals):
+    if files is None:
+        from ..compact import planes
+
+        for data, _ in planes(root):
+            _, n, e, _ = np.frombuffer(data, "<i8", 4)
+            yield (
+                np.frombuffer(data, NODE, n, 32),
+                np.frombuffer(data, EDGE, e, 32 + 16 * n),
+            )
+    else:
+        for f, (_, n, e, _) in zip(files, totals, strict=True):
+            with f.open("rb") as stream:
+                stream.seek(32)
+                yield np.fromfile(stream, NODE, n), np.fromfile(stream, EDGE, e)
+
+
 def assemble(root, dest, curve, shape):
-    files = sorted(root.glob("b?????.bin"))
-    totals = np.array([np.fromfile(f, "i8", 4) for f in files])
-    if len(files) != (shape[0] + 15) // 16:
+    if (root / "packed.json").exists():
+        from ..compact import headers
+
+        files = None
+        totals = headers(root)
+    else:
+        files = sorted(root.glob("b?????.bin"))
+        totals = np.array([np.fromfile(f, "i8", 4) for f in files])
+    if len(totals) != (shape[0] + 15) // 16:
         raise ValueError("Gap in graph")
-    n, m, l = map(int, totals[:, 1:].sum(0))
-    assert n > 0 and m > 0 and l > 0
+    n, m, points = map(int, totals[:, 1:].sum(0))
+    assert n > 0 and m > 0 and points > 0
     nodes = np.lib.format.open_memmap(
         dest / "nodes.npy", mode="w+", dtype=NODE, shape=(n,)
     )
     edges = np.lib.format.open_memmap(
         dest / "edges.npy", mode="w+", dtype=EDGE, shape=(m,)
     )
-    at = np.zeros((len(files) + 1, 3), "i8")
+    at = np.zeros((len(totals) + 1, 3), "i8")
     at[1:] = np.cumsum(totals[:, 1:], axis=0)
     assert np.array_equal(at[:-1, 0], totals[:, 0])
-    for j, f in enumerate(files):
+    for j, (patches, sub) in zip(
+        range(len(totals)), graph_parts(root, files, totals), strict=True
+    ):
         i0, e0, p0 = at[j]
         i1, e1, p1 = at[j + 1]
-        with f.open("rb") as stream:
-            stream.seek(32)
-            nodes[i0:i1] = np.fromfile(stream, NODE, i1 - i0)
-            sub = np.fromfile(stream, EDGE, e1 - e0)
-            if len(sub):
-                assert (
-                    (sub["a"] >= 0).all()
-                    and (sub["b"] >= i0).all()
-                    and (sub["b"] < i1).all()
-                )
-                assert (
-                    (sub["a"] < sub["b"]).all()
-                    and (sub["w"] > 0).all()
-                    and np.isfinite(sub["w"]).all()
-                )
-                edges[e0:e1] = sub
+        if len(patches) != i1 - i0 or len(sub) != e1 - e0:
+            raise ValueError("Invalid graph member lengths")
+        nodes[i0:i1] = patches
+        if len(sub):
+            assert (
+                (sub["a"] >= 0).all()
+                and (sub["b"] >= i0).all()
+                and (sub["b"] < i1).all()
+            )
+            assert (
+                (sub["a"] < sub["b"]).all()
+                and (sub["w"] > 0).all()
+                and np.isfinite(sub["w"]).all()
+            )
+            edges[e0:e1] = sub
     theta, r = frames(nodes["zyx"], curve)
     for i in range(0, m, 1000000):
         batch = edges[i : i + 1000000]
@@ -168,7 +205,7 @@ def select(lo, hi, at, edges):
     return i0, i1, ix + e0, graph
 
 
-def optimize(n, graph, stable=None):
+def optimize(n, graph, stable=None, *, positions=None):
     start = time.monotonic()
     t = n
     working = graph
@@ -184,7 +221,14 @@ def optimize(n, graph, stable=None):
     if not len(working):
         trace, solver = [], "empty"
     elif stable is None:
-        trace, solver = slab_descent(y, working)
+        method = os.getenv("WINDING_METHOD", "dynamic")
+        trace, solver = slab_descent(
+            y,
+            working,
+            96 if method == "dynamic" else 128,
+            positions=positions,
+            method=method,
+        )
     else:
         trace, solver = descent(y, working, split=1024), "bk-split"
     final = loss(working, y)
@@ -198,6 +242,7 @@ def optimize(n, graph, stable=None):
         components=int(nc),
         links=len(graph),
         solver=solver,
+        spatial=positions is not None and solver in ("dynamic", "coarse"),
         initial=round(init, 2),
         final=round(final, 2),
         missed=round(loss(graph, y) / max(mass, 1), 6),
@@ -220,13 +265,16 @@ def consistent(n, e, votes):
     return allow
 
 
-def stage(parts, at, edges, tag, dest, previous=None):
+def stage(parts, at, edges, tag, dest, previous=None, *, positions=None):
     votes = np.zeros(len(edges), "i1")
-    report = []
-    for j, (lo, hi) in enumerate(parts):
+    report = [None] * len(parts)
+    lock = Lock()
+
+    def solve_one(j):
+        lo, hi = parts[j]
         i0, i1, idx, graph = select(lo, hi, at, edges)
         if not len(graph):
-            continue
+            return
         freeze = (
             consistent(i1 - i0, graph, previous[idx]) if previous is not None else None
         )
@@ -240,20 +288,48 @@ def stage(parts, at, edges, tag, dest, previous=None):
                     "freeze" in data
                     and str(data["freeze"]) == identity(i1 - i0, freeze)
                 )
-                if valid_freeze and str(data["graph"]) == identity(i1 - i0, graph):
+                info = json.loads(str(data["info"]))
+                method = os.getenv("WINDING_METHOD", "dynamic")
+                saved = info.get("solver")
+                same_mode = (
+                    tag != "slabs"
+                    or saved == method
+                    or (method == "dynamic" and saved in (None, "bk"))
+                )
+                if (
+                    valid_freeze
+                    and same_mode
+                    and str(data["graph"]) == identity(i1 - i0, graph)
+                ):
                     y, cc = data["turn"], data["cc"]
-                    record = json.loads(str(data["info"]))
+                    record = info
                     record["reused"] = True
         if record is None:
-            y, cc, record = optimize(i1 - i0, graph, freeze)
+            xyz = None if positions is None else positions[i0:i1]
+            y, cc, record = optimize(i1 - i0, graph, freeze, positions=xyz)
         record.update(lo=lo, hi=hi)
-        report.append(record)
-        print(tag, j, record, flush=True)
         np.savez_compressed(dest / f"{tag}-{j:02d}.npz", i0=i0, i1=i1, turn=y, cc=cc)
         satisfied = y[graph["b"]] - y[graph["a"]] == graph["k"]
-        votes[idx] = np.where(satisfied & (votes[idx] >= 0), 1, -1)
-        del idx, graph, y, cc
-    atomic(dest / (tag + ".json"), report)
+        # A disagreement wins over any number of positive votes, regardless
+        # of completion order. Individual solves never read this accumulator.
+        with lock:
+            votes[idx] = np.where(satisfied & (votes[idx] >= 0), 1, -1)
+            report[j] = record
+            print(tag, j, record, flush=True)
+
+    workers = int(os.getenv("WINDING_SLAB_WORKERS", "1")) if tag == "slabs" else 1
+    if workers == 1:
+        for j in range(len(parts)):
+            solve_one(j)
+    else:
+
+        def cost(j):
+            lo, hi = parts[j]
+            return at[(hi + 15) // 16, 1] - at[lo // 16, 1]
+
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            list(pool.map(solve_one, sorted(range(len(parts)), key=cost, reverse=True)))
+    atomic(dest / (tag + ".json"), [item for item in report if item is not None])
     return votes
 
 
@@ -301,7 +377,8 @@ def run():
     nodes, edges, at = assemble(DEST, SOL, curve, shape)
     windows = blocks(shape[0])
     print("assembled", len(nodes), len(edges), len(windows), flush=True)
-    votes = stage(windows, at, edges, "slabs", SOL)
+    xyz = nodes["zyx"] if os.getenv("WINDING_METHOD") == "coarse" else None
+    votes = stage(windows, at, edges, "slabs", SOL, positions=xyz)
     mode = os.getenv("WINDING_ALIGNED")
     direct = mode == "fast"
     if not direct:

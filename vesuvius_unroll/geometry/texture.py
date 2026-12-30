@@ -12,7 +12,7 @@ import numpy as np
 
 from .. import plan as plan4
 from ..ct import source_url, fetch
-from ..io import atomic
+from ..io import atomic, require, sha
 
 PLAN = Path("plan")
 CACHE = Path("ct")
@@ -27,6 +27,36 @@ def source():
     url = source_url(spec)
     keys = json.loads((PLAN / "ct.json").read_text())
     return spec, url, keys
+
+
+def validate_ct():
+    """Verify cached CT tiles against the bound surface in this workspace."""
+    folder = Path("layout")
+    layout = json.loads((folder / "layout.json").read_bytes())
+    if "regrid" not in layout:
+        return
+    scan = plan4.current()
+    metadata = json.loads((folder / "ct.json").read_bytes())
+    files = [name.replace("map-", "ct-") for name in layout["chunks"]]
+    require(
+        metadata.get("inventory") == scan.inventory
+        and metadata.get("level") == scan.level
+        and metadata.get("voxel_um") == scan.pitch
+        and metadata.get("layout_inputs_sha256") == sha(folder / "inputs.json")
+        and metadata.get("files") == files,
+        "Cached CT does not match the current surface or scan",
+    )
+    hashes = metadata.get("files_sha256")
+    require(
+        isinstance(hashes, dict) and set(hashes) == set(files),
+        "Incomplete CT tile checksums",
+    )
+    for name in files:
+        path = folder / name
+        require(
+            path.is_file() and sha(path) == hashes[name],
+            f"Missing or damaged CT tile {name}",
+        )
 
 
 def verified(key, etag, url, store=False):
@@ -102,6 +132,8 @@ def sample(dest=Path("layout"), extra=()):
 
 def prepare(dest, spec, etags, lib):
     info = json.loads((dest / "layout.json").read_text())
+    if "regrid" in info:
+        info["layout_inputs_sha256"] = sha(dest / "inputs.json")
     rows, cols = info["shape"]
     n = rows * cols
     assert 0 < n < 2**31
@@ -159,6 +191,11 @@ def project_all(jobs, lib, etags, url):
 
 def store(job, spec, url):
     dest, info, shapes, offsets, refs, samples, out = job
+    if "regrid" in info:
+        require(
+            info["layout_inputs_sha256"] == sha(dest / "inputs.json"),
+            "Surface changed during CT sampling",
+        )
     pos = 0
     counts = np.zeros((4, 4), "i8")
     files = []
@@ -192,6 +229,11 @@ def store(job, spec, url):
         fields=["all", "ct_under_60", "zero", "peak_at_least_240"],
         by_grade=counts.tolist(),
     )
+    if "regrid" in info:
+        metadata.update(
+            layout_inputs_sha256=info["layout_inputs_sha256"],
+            files_sha256={name: sha(dest / name) for name in files},
+        )
     atomic(dest / "ct.json", metadata)
     print("textured", counts.tolist(), flush=True)
 

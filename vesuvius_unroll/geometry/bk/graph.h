@@ -1,3 +1,4 @@
+// Modified 2026-12-29 for vesuvius-pipeline. Use node and arc indices in residual adjacency.
 /* graph.h */
 /*
     Copyright Vladimir Kolmogorov (vnk@ist.ac.at), Yuri Boykov (yuri@csd.uwo.ca) 
@@ -306,12 +307,19 @@ private:
 
 	struct arc
 	{
-		node		*head;		// node the arc points to
-		arc			*next;		// next arc with the same originating node
-		arc			*sister;	// reverse arc
-
-		captype		r_cap;		// residual capacity
+		int head; // index in nodes
+		int next; // index in arcs, or -1
+		int reverse; // index in arcs
+		captype r_cap;
 	};
+
+	inline arc* next_arc(arc* a) const {
+		return a->next < 0 ? nullptr : arcs + a->next;
+	}
+
+	inline arc* reverse(arc* a) const {
+		return arcs + a->reverse;
+	}
 
 	struct nodeptr
 	{
@@ -427,14 +435,14 @@ template <typename captype, typename tcaptype, typename flowtype>
 	node* i = nodes + _i;
 	node* j = nodes + _j;
 
-	a -> sister = a_rev;
-	a_rev -> sister = a;
-	a -> next = i -> first;
+	a->reverse = int(a_rev - arcs);
+	a_rev->reverse = int(a - arcs);
+	a->next = i->first ? int(i->first - arcs) : -1;
 	i -> first = a;
-	a_rev -> next = j -> first;
+	a_rev->next = j->first ? int(j->first - arcs) : -1;
 	j -> first = a_rev;
-	a -> head = j;
-	a_rev -> head = i;
+	a->head = _j;
+	a_rev->head = _i;
 	a -> r_cap = cap;
 	a_rev -> r_cap = rev_cap;
 }
@@ -455,8 +463,8 @@ template <typename captype, typename tcaptype, typename flowtype>
 	inline void Graph<captype,tcaptype,flowtype>::get_arc_ends(arc* a, node_id& i, node_id& j)
 {
 	assert(a >= arcs && a < arc_last);
-	i = (node_id) (a->sister->head - nodes);
-	j = (node_id) (a->head - nodes);
+	i = reverse(a)->head;
+	j = a->head;
 }
 
 template <typename captype, typename tcaptype, typename flowtype> 

@@ -7,14 +7,19 @@ A fresh installation can run offline against private graph packets. The packets 
 `COMPACT` contains the production `index.json`, 44 `part*.bin` files and `solutions.bin`. The index hash is `4df530fe588d6c7c768c05945a3252720c0807057d74159e08241b515af45882`. Its packet digests protect filenames, uncompressed graph digests and the source identity. The decoder only accepts known members. It never extracts arbitrary paths.
 
 ```sh
-vesuvius-unroll restore --compact "$COMPACT" --work runs/replay
+vesuvius-unroll restore --compact "$COMPACT" --read-packets --work runs/replay
 vesuvius-unroll verify --stage build --work runs/replay
 vesuvius-unroll unroll --work runs/replay
 vesuvius-unroll verify --stage solve --work runs/replay
-vesuvius-unroll verify --stage flatten --work runs/replay
 ```
 
+Keep the packet directory in place when using `--read-packets`. Omit that flag to expand the graph onto disk. Continue a restored workspace with `unroll`, `render` and optionally `ink`. The current fit is written to `surface/layout/` and checked against its parent during `unroll`.
+
 By default all 23 slabs are solved from scratch. Add `--reuse-slabs` to `restore` in a new workspace for faster iterations on alignment, flattening or export. Every cached slab must have the same weighted graph identity as the assembled graph before reuse. `restore` accepts one private archive format. The CT path in the README is independent of it.
+
+### Historical release checks
+
+For the original layout, add `--legacy` to `restore` in a fresh workspace. This keeps the original solver, grid coordinates and root-level output paths. Only this recipe supports `verify --stage flatten`, `render` or `ink` against the published fingerprints. Even under this recipe a fresh fit can differ from the historical surface. See the [original measurements](results.md).
 
 To export saved geometry, put the original `layout/` directory under a separate work directory, including `layout.json`, the 50 position chunks, `attachments/` and `strain/` with their receipts. Preserve `ct.json` and `ct-*.npz` to avoid rereading CT. Run `render` and `verify --stage render`. The current CLI binds the layout and correction checksums on first use. Move to a fresh work directory after any input change.
 
@@ -40,7 +45,9 @@ To resample one frozen production Reader window from the public scan, install `.
 python -m vesuvius_unroll.benchmark.probe --probe "$PROBE" --reader models/reader-v5.pt --out runs/probe.json
 ```
 
-## PHerc1667
+## Historical PHerc1667 comparison
+
+The commands below reproduce the earlier baseline study. For the current four-grid pipeline use [the run guide](run.md#reconstruct-pherc1667) and the [surface audit](performance.md#check-a-surface).
 
 `TRACE` contains `compact/` with its index and 29 packets, `plan/{plan,curve}.json` and `bands/complete.json`. The independent [Forrest reference](https://dl.ash2txt.org/community-uploads/forrest/volcomp/PHerc1667/segments/max-unroll-20261227/) requires `unroll.map.00` and `wall.npz` under `FORREST`. The reference is used only for scoring. Preserve the [exclusion list](https://dl.ash2txt.org/community-uploads/forrest/volcomp/PHerc1667/segments/max-unroll-20261227/never-train.tsv) and do not train on this benchmark.
 

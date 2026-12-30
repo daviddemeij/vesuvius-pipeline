@@ -76,11 +76,11 @@ def plane(z, shape, tiles, data, params, offset, prev, nextplane, path):
 
 def inspect(path):
     with path.open("rb") as f:
-        base, n, m, l = np.fromfile(f, "i8", 4)
+        base, n, m, num_points = np.fromfile(f, "i8", 4)
         nodes = np.fromfile(f, NODE, n)
         edges = np.fromfile(f, EDGE, m)
-        points = np.fromfile(f, POINT, l)
-        assert f.tell() == path.stat().st_size == 32 + 16 * (n + m + l)
+        points = np.fromfile(f, POINT, num_points)
+        assert f.tell() == path.stat().st_size == 32 + 16 * (n + m + num_points)
     return base, nodes, edges, points
 
 
@@ -103,7 +103,7 @@ def seen(last_row, processed):
 
 def run(*, until=None):
     DEST.mkdir(exist_ok=True)
-    spec = plan4.SCANS[json.loads((PLAN / "plan.json").read_bytes())["kind"]]
+    spec = plan4.lattice()
     grid = plan4.load_rows(PLAN, spec)
     curve = load_curve(PLAN / "curve.json")
     shape = tuple((d + 1) // 2 for d in spec.volume)
@@ -113,7 +113,7 @@ def run(*, until=None):
     params = np.full((len(grid), 3), np.nan, "f4")
     flags = np.zeros(len(grid), "u1")
     start = time.monotonic()
-    n = m = l = 0
+    n = m = num_points = 0
     cache = {}
 
     def decode(i):
@@ -126,7 +126,7 @@ def run(*, until=None):
     first = 0
     if checkpoint.exists():
         r = json.loads(checkpoint.read_text())
-        first, n, m, l = r["next"], r["nodes"], r["edges"], r["points"]
+        first, n, m, num_points = r["next"], r["nodes"], r["edges"], r["points"]
         with np.load(DEST / f"context-{first}.npz") as data:
             params[:] = data["params"]
             flags[:] = data["flags"]
@@ -184,7 +184,7 @@ def run(*, until=None):
             boundary, scratch = scratch, boundary
             n += int(head[1])
             m += int(head[2])
-            l += int(head[3])
+            num_points += int(head[3])
         tmp = DEST / f"context-{stop}.npz"
         np.savez_compressed(
             tmp.with_suffix(".tmp.npz"), params=params, flags=flags, boundary=boundary
@@ -194,7 +194,7 @@ def run(*, until=None):
             next=stop,
             nodes=n,
             edges=m,
-            points=l,
+            points=num_points,
             active=int(flags.sum()),
             band_tiles=counts,
             elapsed=round(time.monotonic() - start, 1),

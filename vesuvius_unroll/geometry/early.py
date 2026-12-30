@@ -3,6 +3,7 @@
 import gc
 import hashlib
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -42,7 +43,8 @@ def partial(lo, hi, curve):
     theta, r = frames(nodes["zyx"], curve)
     reweight_raw(graph)
     graph["k"] += np.rint(theta[graph["a"]] - theta[graph["b"]]).astype("i4")
-    return base, end, graph
+    xyz = nodes["zyx"] if os.getenv("WINDING_METHOD") == "coarse" else None
+    return base, end, graph, xyz
 
 
 def main(lane=0, lanes=1):
@@ -64,19 +66,19 @@ def main(lane=0, lanes=1):
             time.sleep(2)
             if Path("build.status").exists() and not (DEST / "complete.json").exists():
                 raise RuntimeError("Check graph construction")
-        base, end, graph = partial(lo, hi, curve)
+        base, end, graph, xyz = partial(lo, hi, curve)
         if not len(graph):
             continue
         n = end - base
         print("starting", j, lo, hi, n, len(graph), flush=True)
-        y, cc, info = optimize(n, graph)
+        y, cc, info = optimize(n, graph, positions=xyz)
         tmp = fname.with_suffix(".partial.npz")
         np.savez_compressed(
             tmp, turn=y, cc=cc, graph=identity(n, graph), info=json.dumps(info)
         )
         tmp.replace(fname)
         print("provisional", j, info, flush=True)
-        del graph, y, cc
+        del graph, y, cc, xyz
         gc.collect()
 
 

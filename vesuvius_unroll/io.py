@@ -34,7 +34,7 @@ def require(ok, message):
         raise ValueError(message)
 
 
-def bind_layout():
+def bind_layout(*, persist=True):
     """Tie an existing CT/Reader workspace to its exact map and corrections."""
     from .plan import layout_shape
 
@@ -55,6 +55,14 @@ def bind_layout():
         for part in ("", "attachments", "strain")
     }
     inputs["layout.json"] = sha(folder / "layout.json")
+    if "regrid" in spec:
+        info = spec["regrid"]
+        require(
+            sha(folder / "deformation.npz") == info["field"]
+            and sha(folder / "parent.json") == info["parent"]
+            and info["maps"] == {k: inputs[k] for k in spec["chunks"]},
+            "Resampled geometry changed",
+        )
     recovery = json.loads((folder / "attachments/receipt.json").read_bytes())
     warp = json.loads((folder / "strain/receipt.json").read_bytes())
     require(
@@ -74,5 +82,6 @@ def bind_layout():
             json.loads(path.read_bytes()) == inputs,
             "Layout changed. Use a fresh workspace.",
         )
-    else:
+    elif persist:
         atomic(path, inputs)
+    return inputs

@@ -37,22 +37,26 @@ vesuvius-unroll verify --scroll PHerc1667 --work runs/1667 --ink
 
 The cache stores 37.54 GB of verified CT chunks at `chunks/PHerc1667/`. Reuse it as a read-only input with `--ct chunks/PHerc1667` after streaming finishes. Use a separate work directory per reconstruction. All exported coordinates are in **level-2 voxels** at 9.596 µm. In the native packed arrays, scan index equals the stored integer divided by four plus 0.5. TifXYZ stores unpacked indices. The flat overview increases upward in scan Z, while Reader bands store rows in increasing scan Z. In the uncropped Reader mosaic the first 48 pixels are padding before the layout origin on both axes. Each layout cell spans eight Reader pixels.
 
-For 1667, verification checks the WSM receipt chain and exact active set, graph and layout provenance, CT export and optional Reader coverage. It recomputes the window schedule and checks every linear probability band. Cross-device numerical agreement is a separate measurement. Use `python -m vesuvius_unroll.benchmark.overlap OLD/layout NEW/layout --out agreement.json` for bidirectional distances in the CT frame.
+For both scans, verification checks the WSM receipt chain and exact active set, graph and turn consistency, parent and final surface hashes, CT tiles and exported strip checksums and optional Reader coverage. It recomputes the window schedule and checks every linear probability band. Cross-device numerical agreement is a separate measurement. For PHerc1667 use `python -m vesuvius_unroll.benchmark.overlap OLD/surface/layout NEW/surface/layout --out agreement.json` for bidirectional distances in the CT frame.
 
 ## Split work across machines
 
 | Command | Input | Result |
 |---|---|---|
 | `stream` | CT + WSM | Interleaved GPU prediction, CPU voting and provisional slab solves. Retires consumed phase fields. |
-| `unroll` | Graph + plan | Globally aligned turns, native geometry, conflict flags and strain correction. |
-| `render` | Layout + CT | `export/ct.tif`, `surface-native.zip`, overlapping TifXYZ strips and quality masks. |
-| `ink` | Layout + CT + Reader | `reader/band-*.npz`. Raw linear FP16 probabilities with −1 outside support, plus reduced central-plane CT. |
-| `verify` | Generated artifacts | Strict 846B reference comparison or a 1667 integrity check. |
+| `unroll` | Graph + plan | Aligned turns, initial layout and a distortion-corrected surface. |
+| `render` | Layout + CT | `surface/export/ct.tif`, `surface-native.zip`, overlapping TifXYZ strips and quality masks. |
+| `ink` | Layout + CT + Reader | `surface/reader/band-*.npz`. Raw linear FP16 probabilities with −1 outside support, plus reduced central-plane CT. |
+| `verify` | Generated artifacts | Checks the fresh run from capture through export and optional ink. |
 
-Run these commands in order with the same `--work` path. For a transfer after `stream`, copy `plan/`, `bands/`, `capture/` and `early/`. For Reader or rendering, copy the complete `layout/` and `plan/`. Keep `logs/` for timings. A missing `early/` triggers fresh slab solves. `solve` and `flatten` split `unroll` into its two parts.
+Run these commands in order and pass the workspace root to `--work` each time. Use the same `--scroll` on every machine. Keep `pipeline.json` with the workspace so the solver and layout stay consistent. The default uses up to eight parallel slab solves for PHerc1667 and five for PHerc0846B. Set `--solve-workers` to reduce concurrency. OpenMP uses up to five threads by default and respects `OMP_NUM_THREADS`.
+
+* After `stream`, transfer `pipeline.json`, `plan/`, `bands/`, `capture/` and `early/`. Missing early results are recomputed. Use `solve` and `flatten` to split `unroll` into two steps.
+* For `render` or `ink`, transfer `pipeline.json`, `plan/`, `layout/` and the complete `surface/`. The original fit in `layout/` is retained to verify the final coordinates in `surface/layout/`. Both CT and ink use that final map. Pixel indices from an older fit cannot be reused directly.
+* For a full `verify`, keep the entire workspace, including capture, graph and turns. Keep `logs/` for timings. A replay starting at the graph has separate [verification instructions](replay.md).
 
 `run` performs the combined workflow. The full-volume workflow uses one GPU worker plus CPU workers. Budget at least 64 GiB of host RAM and generous local scratch space for a first deployment. These are planning estimates, not measured minimums. Use `--slab-workers 0` to defer solving on a constrained host. Standalone `predict` retains the fields on disk and can require hundreds of GB. Use `stream` for a rolling run.
 
 The GPU fast paths check the first full batch against same-device eager output. `--backend auto` falls back when calibration fails. That check covers one batch. Use the strict reference checks before claiming numerical parity.
 
-On a Tesla T4 the WSM worker uses FP16 and batches of two. Native BF16 GPUs use batches of four. Receipts record the device, precision, batch size and engine. A T4 was much slower in the paired PHerc1667 crop and changes some predictions. Use the same hardware and software on all stages of a repeatability test where possible. If you resume across devices, check the join with `python -m vesuvius_unroll.benchmark.overlap OLD/layout NEW/layout --join Z --out agreement.json`, with Z in level-2 scan voxels.
+On a Tesla T4 the WSM worker uses FP16 and batches of two. Native BF16 GPUs use batches of four. Receipts record the device, precision, batch size and engine. A T4 was much slower in the paired PHerc1667 crop and changes some predictions. Use the same hardware and software on all stages of a repeatability test where possible. If you resume across devices, check the join with `python -m vesuvius_unroll.benchmark.overlap OLD/surface/layout NEW/surface/layout --join Z --out agreement.json`, with Z in level-2 scan voxels.
